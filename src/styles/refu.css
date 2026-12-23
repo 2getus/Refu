@@ -1,27 +1,36 @@
-/* src/styles/refu.css — Stesso design system di Upoint (Lavagna + Giorno) */
+/* src/styles/refu.css — Design System Upoint / RefU
+   Linee essenziali, gerarchia netta, massima efficienza clinica (Lavagna + Giorno) */
 
 :root {
-  --bg-main: #09090b;
-  --bg-card: #111115;
-  --bg-elevated: #18181d;
-  --border-subtle: #27272a;
+  --bg-main: #08080a;
+  --bg-card: #101014;
+  --bg-elevated: #17171c;
+  --bg-glass: rgba(16, 16, 20, 0.86);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
+  --text-secondary: #9a9aa6;
   --accent-gold: #facc15;
+  --accent-gold-soft: rgba(250, 204, 21, 0.1);
   --accent-red: #dc2626;
   --accent-red-soft: rgba(220, 38, 38, 0.14);
   --accent-green: #16a34a;
   --accent-green-soft: rgba(22, 163, 74, 0.14);
+  --radius-card: 16px;
+  --radius-ctrl: 10px;
 }
 
 body[data-theme='day'] {
-  --bg-main: #f4f4f5;
+  --bg-main: #f3f4f6;
   --bg-card: #ffffff;
   --bg-elevated: #f8fafc;
-  --border-subtle: #e4e4e7;
+  --bg-glass: rgba(255, 255, 255, 0.88);
+  --border-subtle: rgba(9, 9, 11, 0.09);
+  --border-strong: rgba(9, 9, 11, 0.18);
   --text-primary: #09090b;
   --text-secondary: #52525b;
-  --accent-gold: #ca8a04;
+  --accent-gold: #b45309;
+  --accent-gold-soft: rgba(245, 158, 11, 0.12);
   --accent-red: #dc2626;
   --accent-red-soft: #fef2f2;
   --accent-green: #16a34a;
@@ -36,98 +45,154 @@ body {
   margin: 0;
   background-color: var(--bg-main);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
 
 .rf-shell {
-  max-width: 1020px;
+  max-width: 1060px;
   margin: 0 auto;
-  padding: 16px 16px 48px;
+  padding: 18px 18px 56px;
 }
 
+/* Topbar essenziale, flottante, effetto vetro discreto */
 .rf-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  background: var(--bg-card);
+  padding: 10px 14px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  margin-bottom: 14px;
+  border-radius: 16px;
+  margin-bottom: 16px;
 }
 
+/* Selettore moduli a pillola (stile toolbar di precisione) */
+.rf-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+.rf-seg-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.rf-seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.rf-seg-btn.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Card pulite con ritmo geometrico */
 .rf-card {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  padding: 14px 16px;
-  margin-bottom: 12px;
+  border-radius: var(--radius-card);
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  transition: border-color 0.16s ease;
+}
+
+.rf-card:hover {
+  border-color: var(--border-strong);
 }
 
 .rf-label {
   display: block;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   color: var(--text-secondary);
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .rf-input,
 .rf-select,
 .rf-textarea {
   width: 100%;
-  padding: 9px 11px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-ctrl);
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: 13.5px;
   font-family: inherit;
+  line-height: 1.45;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .rf-input:focus,
 .rf-select:focus,
 .rf-textarea:focus {
   border-color: var(--accent-gold);
+  box-shadow: 0 0 0 3px var(--accent-gold-soft);
 }
 
+/* Pulsanti tattili e minimalisti */
 .rf-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 13px;
-  border-radius: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-ctrl);
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-weight: 700;
   font-size: 12.5px;
+  letter-spacing: -0.01em;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
   white-space: nowrap;
 }
 
 .rf-btn:hover:not(:disabled) {
-  border-color: var(--text-secondary);
+  border-color: var(--border-strong);
+}
+
+.rf-btn:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .rf-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .rf-btn.gold {
-  border-color: rgba(250, 204, 21, 0.55);
+  border-color: rgba(250, 204, 21, 0.45);
   color: var(--accent-gold);
-  background: rgba(250, 204, 21, 0.08);
+  background: var(--accent-gold-soft);
 }
 
 .rf-btn.regular-active {
@@ -148,13 +213,14 @@ body {
   color: #ffffff;
 }
 
+/* Righe cliniche (lesioni / CIS / target) */
 .rf-lesion-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
   background: var(--accent-red-soft);
   border: 1px solid rgba(220, 38, 38, 0.35);
   font-size: 12.5px;
@@ -166,10 +232,10 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(250, 204, 21, 0.1);
-  border: 1px solid rgba(250, 204, 21, 0.4);
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--accent-gold-soft);
+  border: 1px solid rgba(250, 204, 21, 0.38);
   font-size: 12.5px;
   margin-bottom: 6px;
 }
@@ -180,15 +246,15 @@ body {
   align-items: center;
   justify-content: center;
   background: #ffffff;
-  border-radius: 10px;
-  padding: 10px;
+  border-radius: 14px;
+  padding: 12px;
   border: 1px solid var(--border-subtle);
 }
 
 .rf-icon-btn {
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -196,31 +262,56 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: border-color 0.15s ease;
 }
 
+.rf-icon-btn:hover {
+  border-color: var(--border-strong);
+}
+
+/* Griglie proporzionate */
 .rf-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 14px;
 }
 
 .rf-grid-patient {
   display: grid;
   grid-template-columns: 2fr 1fr auto;
-  gap: 12px;
+  gap: 14px;
   align-items: end;
 }
 
 .rf-grid-altered {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
-  gap: 16px;
+  gap: 18px;
+}
+
+/* Barra azioni finale */
+.rf-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
 }
 
 @media (max-width: 760px) {
+  .rf-shell {
+    padding: 12px 12px 44px;
+  }
+  .rf-topbar {
+    position: static;
+  }
   .rf-grid-2,
   .rf-grid-patient,
   .rf-grid-altered {
     grid-template-columns: 1fr;
+  }
+  .rf-segmented {
+    width: 100%;
+    overflow-x: auto;
   }
 }
