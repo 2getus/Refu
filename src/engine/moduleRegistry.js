@@ -1,13 +1,14 @@
 // src/engine/moduleRegistry.js
 // Registro centrale di tutti i moduli di refertazione di RefU.
-// Per aggiungere un nuovo esame o visita: crea il file in src/modules/ e aggiungilo qui.
 
 import { cystoscopyModule } from '../modules/cystoscopy';
 import { urologyVisitModule } from '../modules/urologyVisit';
+import { prostateBiopsyModule } from '../modules/prostateBiopsy';
 
 export const REF_U_MODULES = {
   [cystoscopyModule.id]: cystoscopyModule,
   [urologyVisitModule.id]: urologyVisitModule,
+  [prostateBiopsyModule.id]: prostateBiopsyModule,
 };
 
 export function resolveModuleFromUpoint({
@@ -28,6 +29,5 @@ export function resolveModuleFromUpoint({
     }
   }
 
-  // Default: cistoscopia
   return cystoscopyModule;
 }
