@@ -1,7 +1,9 @@
 // src/engine/aiAnamnesis.js
 // Anamnesi clinica COMPLETA e multispecialistica con hot spot adattati al modulo attivo.
-// Se il modulo è urologico (es. Cistoscopia, Visita Urologica) attiva gli hot spot urologici;
-// per qualsiasi altro ambulatorio o visita non urologica usa gli hot spot clinici generali.
+// Modello configurabile via VITE_GEMINI_MODEL (default: gemini-flash-latest).
+
+const GEMINI_MODEL =
+  import.meta.env.VITE_GEMINI_MODEL || 'gemini-flash-latest';
 
 function isUrologyModule(activeModule) {
   const hay = `${activeModule?.id || ''} ${activeModule?.title || ''} ${
@@ -17,7 +19,7 @@ function localExtractAnamnesis(rawText = '', activeModule = null) {
   const isUro = isUrologyModule(activeModule);
   const sections = [];
 
-  // 1. Motivo dell'esame / Sintomi principali (valido per tutti gli ambulatori)
+  // 1. Motivo dell'esame / Sintomi principali
   const symptomRegex = isUro
     ? /(macroematuria|microematuria|ematuria|disuria|pollachiuria|nicturia|urgenza\s+minzionale|stranguria|ritenzione\s+urinaria|rau\b|luts|colica\s+renale|follow[\s-]?up|controllo\s+post)/gi
     : /(dolore|dispnea|febbre|tosse|astenia|vertigin[ei]|cefalea|ematuria|nausea|vomito|diarrea|palpitazion[ei]|edema|perdita\s+di\s+peso|follow[\s-]?up|controllo\s+post)/gi;
@@ -149,9 +151,9 @@ ${cleanText.slice(0, 12000)}
 
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        GEMINI_MODEL
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
