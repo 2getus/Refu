@@ -16,16 +16,27 @@ import { printRefuReportA4 } from './engine/printRefuA4';
 
 function readUpointParams() {
   if (typeof window === 'undefined') {
-    return { moduleId: '', patient: '', dob: '', clinic: '', room: '', anamnesis: '' };
+    return {
+      appointmentId: '',
+      moduleId: '',
+      patient: '',
+      dob: '',
+      clinic: '',
+      room: '',
+      anamnesis: '',
+      returnUrl: '',
+    };
   }
   const sp = new URLSearchParams(window.location.search);
   return {
+    appointmentId: sp.get('appointment_id') || '',
     moduleId: sp.get('module') || '',
     patient: sp.get('patient') || '',
     dob: sp.get('dob') || '',
     clinic: sp.get('clinic') || '',
     room: sp.get('room') || '',
     anamnesis: sp.get('anamnesis') || '',
+    returnUrl: sp.get('return_url') || '',
   };
 }
 
@@ -41,6 +52,24 @@ export default function App() {
     [initialParams]
   );
 
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('upoint_theme');
+      return saved === 'day' ? 'day' : 'blackboard';
+    } catch {
+      return 'blackboard';
+    }
+  });
+
+  useEffect(() => {
+    document.body.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('upoint_theme', theme);
+    } catch {
+      // ignora
+    }
+  }, [theme]);
+
   const [activeModuleId, setActiveModuleId] = useState(initialModule.id);
   const activeModule = REF_U_MODULES[activeModuleId] || REF_U_MODULES.cystoscopy;
   const isCystoscopy = activeModule.id === 'cystoscopy';
@@ -48,7 +77,7 @@ export default function App() {
   const [patientName, setPatientName] = useState(initialParams.patient);
   const [patientDob, setPatientDob] = useState(initialParams.dob);
   const [anamnesis, setAnamnesis] = useState(initialParams.anamnesis);
-  const [mode, setMode] = useState('regular'); // 'regular' | 'altered'
+  const [mode, setMode] = useState('regular');
 
   const [urethra, setUrethra] = useState(activeModule.regularDefaults.urethra || '');
   const [prostaticUrethra, setProstaticUrethra] = useState(
@@ -79,7 +108,6 @@ export default function App() {
   const [refined, setRefined] = useState(null);
   const [loadingAI, setLoadingAI] = useState(false);
 
-  // Quando si cambia modulo, aggiorna i valori standard
   useEffect(() => {
     const defs = activeModule.regularDefaults || {};
     if (mode === 'regular') {
@@ -142,9 +170,7 @@ export default function App() {
       { id: Date.now(), zoneId: selectedZoneId, sizeMm: 15, notes: '' },
     ]);
     if (!indications.toLowerCase().includes('biopsi')) {
-      setIndications(
-        'Si indica biopsia mirata su area sospetta in NBI e/o TURB.'
-      );
+      setIndications('Si indica biopsia mirata su area sospetta in NBI e/o TURB.');
     }
     setRefined(null);
   };
@@ -248,73 +274,17 @@ export default function App() {
     setRefined(null);
   };
 
-  const inputStyle = {
-    width: '100%',
-    padding: '8px 10px',
-    borderRadius: 6,
-    border: '1px solid #d4d4d8',
-    fontSize: 13,
-    fontFamily: 'inherit',
-    boxSizing: 'border-box',
-  };
-
-  const labelStyle = {
-    display: 'block',
-    fontSize: 11,
-    fontWeight: 700,
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    color: '#52525b',
-    marginBottom: 4,
-  };
-
-  const btnStyle = (active, accent = '#18181b') => ({
-    padding: '8px 12px',
-    borderRadius: 6,
-    border: `1px solid ${active ? accent : '#d4d4d8'}`,
-    background: active ? accent : '#ffffff',
-    color: active ? '#ffffff' : '#18181b',
-    fontWeight: 700,
-    fontSize: 12.5,
-    cursor: 'pointer',
-  });
-
   return (
-    <div
-      style={{
-        maxWidth: 1020,
-        margin: '0 auto',
-        padding: '20px 18px 40px',
-        fontFamily: "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif",
-        color: '#18181b',
-      }}
-    >
-      {/* Header RefU */}
-      <header
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          borderBottom: '2px solid #18181b',
-          paddingBottom: 12,
-          marginBottom: 16,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <RefuLogo height={34} />
+    <div className="rf-shell">
+      {/* Topbar in stile Upoint */}
+      <header className="rf-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <RefuLogo height={32} />
           <select
+            className="rf-select"
+            style={{ width: 'auto', fontWeight: 700, padding: '6px 10px' }}
             value={activeModuleId}
             onChange={(e) => setActiveModuleId(e.target.value)}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 6,
-              border: '1px solid #d4d4d8',
-              fontSize: 13,
-              fontWeight: 600,
-              background: '#fafafa',
-            }}
           >
             {Object.values(REF_U_MODULES).map((m) => (
               <option key={m.id} value={m.id}>
@@ -324,404 +294,375 @@ export default function App() {
           </select>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" onClick={loadTestNegative} style={btnStyle(false)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" onClick={loadTestNegative} className="rf-btn">
             Simula Negativo
           </button>
-          <button type="button" onClick={loadTestComplex} style={btnStyle(false)}>
+          <button type="button" onClick={loadTestComplex} className="rf-btn">
             Simula Complesso
+          </button>
+          {initialParams.returnUrl && (
+            <button
+              type="button"
+              className="rf-btn gold"
+              onClick={() => {
+                window.location.href = initialParams.returnUrl;
+              }}
+            >
+              ← Upoint
+            </button>
+          )}
+          <button
+            type="button"
+            className="rf-icon-btn"
+            onClick={() => setTheme((t) => (t === 'day' ? 'blackboard' : 'day'))}
+            title={theme === 'day' ? 'Passa a tema Lavagna' : 'Passa a tema Giorno'}
+            aria-label="Cambia tema"
+          >
+            {theme === 'day' ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#ca8a04" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            ) : (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#facc15" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            )}
           </button>
         </div>
       </header>
 
-      {/* Dati Paziente + Switch Regolare/Alterazione */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '2fr 1fr auto',
-          gap: 12,
-          alignItems: 'end',
-          marginBottom: 14,
-          padding: 12,
-          border: '1px solid #e4e4e7',
-          borderRadius: 8,
-          background: '#fafafa',
-        }}
-      >
-        <div>
-          <label style={labelStyle}>Paziente (Cognome Nome)</label>
-          <input
-            style={inputStyle}
-            placeholder="Es. ROSSI MARIO"
-            value={patientName}
-            onChange={(e) => setPatientName(e.target.value)}
-          />
-        </div>
-        <div>
-          <label style={labelStyle}>Data di nascita</label>
-          <input
-            style={inputStyle}
-            placeholder="GG/MM/AAAA"
-            value={patientDob}
-            onChange={(e) => setPatientDob(e.target.value)}
-          />
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <button
-            type="button"
-            onClick={applyRegularMode}
-            style={btnStyle(mode === 'regular', '#16a34a')}
-          >
-            Esame Regolare
-          </button>
-          <button
-            type="button"
-            onClick={applyAlteredMode}
-            style={btnStyle(mode === 'altered', '#dc2626')}
-          >
-            Alterazione
-          </button>
-        </div>
-      </div>
-
-      {/* Anamnesi */}
-      <div style={{ marginBottom: 12 }}>
-        <label style={labelStyle}>Anamnesi ed Indicazione</label>
-        <textarea
-          rows={2}
-          style={inputStyle}
-          placeholder="Es. Macroematuria, controllo post-TURB, microematuria..."
-          value={anamnesis}
-          onChange={(e) => setAnamnesis(e.target.value)}
-        />
-      </div>
-
-      {/* Distretti Cistoscopia */}
-      {isCystoscopy && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 12,
-            marginBottom: 12,
-          }}
-        >
+      {/* Dati Paziente + Switch Esame Regolare / Alterazione */}
+      <section className="rf-card">
+        <div className="rf-grid-patient">
           <div>
-            <label style={labelStyle}>Uretra</label>
+            <label className="rf-label">Paziente (Cognome Nome)</label>
             <input
-              style={inputStyle}
-              value={urethra}
-              onChange={(e) => setUrethra(e.target.value)}
+              className="rf-input"
+              placeholder="Es. ROSSI MARIO"
+              value={patientName}
+              onChange={(e) => setPatientName(e.target.value)}
             />
           </div>
           <div>
-            <label style={labelStyle}>Uretra prostatica</label>
+            <label className="rf-label">Data di nascita</label>
             <input
-              style={inputStyle}
-              value={prostaticUrethra}
-              onChange={(e) => setProstaticUrethra(e.target.value)}
+              className="rf-input"
+              placeholder="GG/MM/AAAA"
+              value={patientDob}
+              onChange={(e) => setPatientDob(e.target.value)}
             />
           </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              onClick={applyRegularMode}
+              className={`rf-btn ${mode === 'regular' ? 'regular-active' : ''}`}
+            >
+              Esame Regolare
+            </button>
+            <button
+              type="button"
+              onClick={applyAlteredMode}
+              className={`rf-btn ${mode === 'altered' ? 'altered-active' : ''}`}
+            >
+              Alterazione
+            </button>
+          </div>
         </div>
-      )}
+      </section>
 
-      {/* Note Vescica / Obiettività generale */}
-      <div style={{ marginBottom: 12 }}>
-        <label style={labelStyle}>
-          {isCystoscopy ? 'Vescica (capacità, distensibilità, mezzo)' : 'Obiettività / Descrizione'}
-        </label>
-        <textarea
-          rows={2}
-          style={inputStyle}
-          value={bladderNotes}
-          onChange={(e) => setBladderNotes(e.target.value)}
-        />
-      </div>
+      {/* Anamnesi & Distretti */}
+      <section className="rf-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <label className="rf-label">Anamnesi ed Indicazione</label>
+          <textarea
+            rows={2}
+            className="rf-textarea"
+            placeholder="Es. Macroematuria, controllo post-TURB, microematuria..."
+            value={anamnesis}
+            onChange={(e) => setAnamnesis(e.target.value)}
+          />
+        </div>
 
-      {/* Sezione Alterazioni + Mappa Vescicale Interattiva */}
+        {isCystoscopy && (
+          <div className="rf-grid-2">
+            <div>
+              <label className="rf-label">Uretra</label>
+              <input
+                className="rf-input"
+                value={urethra}
+                onChange={(e) => setUrethra(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="rf-label">Uretra prostatica</label>
+              <input
+                className="rf-input"
+                value={prostaticUrethra}
+                onChange={(e) => setProstaticUrethra(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label className="rf-label">
+            {isCystoscopy ? 'Vescica (capacità, distensibilità, mezzo)' : 'Obiettività / Descrizione'}
+          </label>
+          <textarea
+            rows={2}
+            className="rf-textarea"
+            value={bladderNotes}
+            onChange={(e) => setBladderNotes(e.target.value)}
+          />
+        </div>
+      </section>
+
+      {/* Alterazioni & Mappa Vescicale Interattiva */}
       {isCystoscopy && mode === 'altered' && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.25fr 1fr',
-            gap: 16,
-            padding: 14,
-            border: '1px solid #d4d4d8',
-            borderRadius: 8,
-            background: '#ffffff',
-            marginBottom: 14,
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>
-              Lesioni & Sospetto CIS (NBI)
-            </div>
-            <div style={{ fontSize: 12, color: '#52525b', marginBottom: 10 }}>
-              Clicca una zona sullo schema → sede attiva:{' '}
-              <strong style={{ color: '#18181b' }}>
-                {getBladderZoneById(selectedZoneId).label}
-              </strong>
-            </div>
+        <section className="rf-card">
+          <div className="rf-grid-altered">
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 4 }}>
+                Lesioni & Sospetto CIS (NBI)
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
+                Clicca una zona sullo schema → sede attiva:{' '}
+                <strong style={{ color: 'var(--accent-gold)' }}>
+                  {getBladderZoneById(selectedZoneId).label}
+                </strong>
+              </div>
 
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-              <button type="button" onClick={addLesion} style={btnStyle(false)}>
-                + Neoformazione
-              </button>
-              <button type="button" onClick={addCisArea} style={btnStyle(false)}>
-                + Sospetto CIS (NBI)
-              </button>
-            </div>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+                <button type="button" onClick={addLesion} className="rf-btn">
+                  + Neoformazione
+                </button>
+                <button type="button" onClick={addCisArea} className="rf-btn gold">
+                  + Sospetto CIS (NBI)
+                </button>
+              </div>
 
-            {lesions.map((l, idx) => (
-              <div
-                key={l.id}
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: 8,
-                  borderRadius: 6,
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  fontSize: 12,
-                  marginBottom: 6,
-                }}
-              >
-                <strong>#{idx + 1} {getBladderZoneById(l.zoneId).label}</strong>
-                <select
-                  value={l.aspect}
-                  onChange={(e) =>
-                    setLesions((prev) =>
-                      prev.map((x) => (x.id === l.id ? { ...x, aspect: e.target.value } : x))
-                    )
-                  }
-                >
-                  <option value="peduncolato">peduncolato</option>
-                  <option value="sessile">sessile</option>
-                </select>
-                <select
-                  value={l.consistency}
-                  onChange={(e) =>
-                    setLesions((prev) =>
-                      prev.map((x) =>
-                        x.id === l.id ? { ...x, consistency: e.target.value } : x
+              {lesions.map((l, idx) => (
+                <div key={l.id} className="rf-lesion-row">
+                  <strong>#{idx + 1} {getBladderZoneById(l.zoneId).label}</strong>
+                  <select
+                    className="rf-select"
+                    style={{ width: 'auto', padding: '3px 6px', fontSize: 12 }}
+                    value={l.aspect}
+                    onChange={(e) =>
+                      setLesions((prev) =>
+                        prev.map((x) => (x.id === l.id ? { ...x, aspect: e.target.value } : x))
                       )
-                    )
-                  }
-                >
-                  <option value="papillare">papillare</option>
-                  <option value="solido">solido</option>
-                </select>
-                <input
-                  type="number"
-                  min={2}
-                  max={60}
-                  style={{ width: 58, padding: '2px 4px' }}
-                  value={l.sizeMm}
-                  onChange={(e) =>
-                    setLesions((prev) =>
-                      prev.map((x) => (x.id === l.id ? { ...x, sizeMm: e.target.value } : x))
-                    )
-                  }
-                />
-                <span>mm</span>
-                <button
-                  type="button"
-                  onClick={() => removeLesion(l.id)}
-                  style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', fontWeight: 700 }}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-
-            {cisAreas.map((c, idx) => (
-              <div
-                key={c.id}
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: 8,
-                  borderRadius: 6,
-                  background: '#fefce8',
-                  border: '1px solid #fde047',
-                  fontSize: 12,
-                  marginBottom: 6,
-                }}
-              >
-                <strong>CIS #{idx + 1} {getBladderZoneById(c.zoneId).label}</strong>
-                <input
-                  type="number"
-                  min={4}
-                  max={50}
-                  style={{ width: 54, padding: '2px 4px' }}
-                  value={c.sizeMm}
-                  onChange={(e) =>
-                    setCisAreas((prev) =>
-                      prev.map((x) => (x.id === c.id ? { ...x, sizeMm: e.target.value } : x))
-                    )
-                  }
-                />
-                <span>mm</span>
-                <input
-                  style={{ flex: 1, minWidth: 120, padding: '2px 6px' }}
-                  placeholder="Note NBI"
-                  value={c.notes}
-                  onChange={(e) =>
-                    setCisAreas((prev) =>
-                      prev.map((x) => (x.id === c.id ? { ...x, notes: e.target.value } : x))
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  onClick={() => removeCisArea(c.id)}
-                  style={{ border: 'none', background: 'transparent', color: '#b45309', cursor: 'pointer', fontWeight: 700 }}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-
-            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #e4e4e7' }}>
-              <label style={{ fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={orificesAltered}
-                  onChange={(e) => setOrificesAltered(e.target.checked)}
-                />{' '}
-                Osti ureterali alterati
-              </label>
-              {orificesAltered && (
-                <div style={{ marginTop: 6 }}>
-                  <div style={{ display: 'flex', gap: 12, marginBottom: 6, fontSize: 12 }}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={rightOrificeAltered}
-                        onChange={(e) => setRightOrificeAltered(e.target.checked)}
-                      />{' '}
-                      Destro (ODx)
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={leftOrificeAltered}
-                        onChange={(e) => setLeftOrificeAltered(e.target.checked)}
-                      />{' '}
-                      Sinistro (OSx)
-                    </label>
-                  </div>
+                    }
+                  >
+                    <option value="peduncolato">peduncolato</option>
+                    <option value="sessile">sessile</option>
+                  </select>
+                  <select
+                    className="rf-select"
+                    style={{ width: 'auto', padding: '3px 6px', fontSize: 12 }}
+                    value={l.consistency}
+                    onChange={(e) =>
+                      setLesions((prev) =>
+                        prev.map((x) =>
+                          x.id === l.id ? { ...x, consistency: e.target.value } : x
+                        )
+                      )
+                    }
+                  >
+                    <option value="papillare">papillare</option>
+                    <option value="solido">solido</option>
+                  </select>
                   <input
-                    style={inputStyle}
-                    placeholder="Es. neoplasia, eiaculante ematico, non visibile, a buca da golf"
-                    value={orificesNotes}
-                    onChange={(e) => setOrificesNotes(e.target.value)}
+                    type="number"
+                    min={2}
+                    max={60}
+                    className="rf-input"
+                    style={{ width: 60, padding: '3px 6px', fontSize: 12 }}
+                    value={l.sizeMm}
+                    onChange={(e) =>
+                      setLesions((prev) =>
+                        prev.map((x) => (x.id === l.id ? { ...x, sizeMm: e.target.value } : x))
+                      )
+                    }
                   />
+                  <span>mm</span>
+                  <button
+                    type="button"
+                    onClick={() => removeLesion(l.id)}
+                    style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    ✕
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
+              ))}
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderLeft: '1px solid #e4e4e7',
-              paddingLeft: 12,
-            }}
-          >
-            <BladderMapSvg
-              selectedZoneId={selectedZoneId}
-              onSelectZone={setSelectedZoneId}
-              lesions={lesions}
-              cisAreas={cisAreas}
-              rightOrificeAltered={rightOrificeAltered}
-              leftOrificeAltered={leftOrificeAltered}
-              width={275}
-            />
-            <div style={{ fontSize: 10, color: '#52525b', marginTop: 6, textAlign: 'center' }}>
-              Scala proporzionale al diametro in mm • Rosso: neoformazione • Giallo: CIS/NBI
+              {cisAreas.map((c, idx) => (
+                <div key={c.id} className="rf-cis-row">
+                  <strong>CIS #{idx + 1} {getBladderZoneById(c.zoneId).label}</strong>
+                  <input
+                    type="number"
+                    min={4}
+                    max={50}
+                    className="rf-input"
+                    style={{ width: 56, padding: '3px 6px', fontSize: 12 }}
+                    value={c.sizeMm}
+                    onChange={(e) =>
+                      setCisAreas((prev) =>
+                        prev.map((x) => (x.id === c.id ? { ...x, sizeMm: e.target.value } : x))
+                      )
+                    }
+                  />
+                  <span>mm</span>
+                  <input
+                    className="rf-input"
+                    style={{ flex: 1, minWidth: 110, padding: '3px 6px', fontSize: 12 }}
+                    placeholder="Note NBI"
+                    value={c.notes}
+                    onChange={(e) =>
+                      setCisAreas((prev) =>
+                        prev.map((x) => (x.id === c.id ? { ...x, notes: e.target.value } : x))
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeCisArea(c.id)}
+                    style={{ border: 'none', background: 'transparent', color: '#facc15', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
+                <label style={{ fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={orificesAltered}
+                    onChange={(e) => setOrificesAltered(e.target.checked)}
+                  />
+                  Osti ureterali alterati
+                </label>
+                {orificesAltered && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ display: 'flex', gap: 14, marginBottom: 6, fontSize: 12.5 }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <input
+                          type="checkbox"
+                          checked={rightOrificeAltered}
+                          onChange={(e) => setRightOrificeAltered(e.target.checked)}
+                        />
+                        Destro (ODx)
+                      </label>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <input
+                          type="checkbox"
+                          checked={leftOrificeAltered}
+                          onChange={(e) => setLeftOrificeAltered(e.target.checked)}
+                        />
+                        Sinistro (OSx)
+                      </label>
+                    </div>
+                    <input
+                      className="rf-input"
+                      placeholder="Es. neoplasia, eiaculante ematico, non visibile, a buca da golf"
+                      value={orificesNotes}
+                      onChange={(e) => setOrificesNotes(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="rf-map-box">
+              <BladderMapSvg
+                selectedZoneId={selectedZoneId}
+                onSelectZone={setSelectedZoneId}
+                lesions={lesions}
+                cisAreas={cisAreas}
+                rightOrificeAltered={rightOrificeAltered}
+                leftOrificeAltered={leftOrificeAltered}
+                width={270}
+              />
+              <div style={{ fontSize: 10.5, color: '#52525b', marginTop: 6, textAlign: 'center' }}>
+                Scala proporzionale (mm) • Rosso: neoformazione • Giallo: CIS/NBI
+              </div>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* Conclusioni e Indicazioni */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 12,
-          marginBottom: 14,
-        }}
-      >
-        <div>
-          <label style={labelStyle}>Conclusioni</label>
-          <textarea
-            rows={2}
-            style={inputStyle}
-            value={conclusions}
-            onChange={(e) => setConclusions(e.target.value)}
-          />
+      <section className="rf-card">
+        <div className="rf-grid-2">
+          <div>
+            <label className="rf-label">Conclusioni</label>
+            <textarea
+              rows={2}
+              className="rf-textarea"
+              value={conclusions}
+              onChange={(e) => setConclusions(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="rf-label">Indicazioni</label>
+            <textarea
+              rows={2}
+              className="rf-textarea"
+              value={indications}
+              onChange={(e) => setIndications(e.target.value)}
+            />
+          </div>
         </div>
-        <div>
-          <label style={labelStyle}>Indicazioni</label>
-          <textarea
-            rows={2}
-            style={inputStyle}
-            value={indications}
-            onChange={(e) => setIndications(e.target.value)}
-          />
-        </div>
-      </div>
+      </section>
 
-      {/* Anteprima testo AI */}
+      {/* Anteprima Referto Elaborato (AI) */}
       {refined && (
-        <div
-          style={{
-            padding: 12,
-            borderRadius: 8,
-            border: '1px solid #d4d4d8',
-            borderLeft: '3px solid #dc2626',
-            background: '#fafafa',
-            marginBottom: 14,
-            fontSize: 13,
-            lineHeight: 1.5,
-          }}
+        <section
+          className="rf-card"
+          style={{ borderLeft: '4px solid var(--accent-red)' }}
         >
-          <div style={{ fontWeight: 800, fontSize: 11, textTransform: 'uppercase', marginBottom: 4 }}>
+          <div className="rf-label" style={{ color: 'var(--accent-gold)', marginBottom: 6 }}>
             Anteprima Referto Elaborato (AI)
           </div>
-          <p style={{ margin: '0 0 8px' }}>{refined.descrizione}</p>
-          <p style={{ margin: '0 0 4px' }}>
+          <p style={{ margin: '0 0 8px', fontSize: 13.5, lineHeight: 1.55 }}>
+            {refined.descrizione}
+          </p>
+          <p style={{ margin: '0 0 4px', fontSize: 13.5 }}>
             <strong>Conclusioni:</strong> {refined.conclusioni}
           </p>
-          <p style={{ margin: 0 }}>
+          <p style={{ margin: 0, fontSize: 13.5 }}>
             <strong>Indicazioni:</strong> {refined.indicazioni}
           </p>
-        </div>
+        </section>
       )}
 
-      {/* Azioni finali */}
-      <div style={{ display: 'flex', gap: 10 }}>
+      {/* Barra Azioni */}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <button
           type="button"
           onClick={handleRefineAI}
           disabled={loadingAI}
-          style={btnStyle(false)}
+          className="rf-btn gold"
+          style={{ padding: '10px 16px', fontSize: 13.5 }}
         >
           {loadingAI ? 'Elaborazione AI...' : '✨ Rielabora con AI'}
         </button>
         <button
           type="button"
           onClick={handlePrintA4}
-          style={btnStyle(true, '#dc2626')}
+          className="rf-btn primary-red"
+          style={{ padding: '10px 16px', fontSize: 13.5 }}
         >
           🖨️ Esporta PDF (Singola pagina A4)
         </button>
