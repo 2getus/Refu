@@ -113,11 +113,23 @@ export default function App() {
 
   useEffect(() => {
     const defs = activeModule.regularDefaults || {};
-    if (mode === 'regular') {
+    if (isCystoscopy && mode === 'regular') {
       setUrethra(defs.urethra || '');
       setProstaticUrethra(defs.prostaticUrethra || '');
       setBladderNotes(defs.bladderNotes || '');
       setOrificesNotes(defs.orificesNotes || '');
+      setConclusions(defs.conclusions || '');
+      setIndications(defs.indications || '');
+    } else if (!isCystoscopy) {
+      setUrethra('');
+      setProstaticUrethra('');
+      setBladderNotes(defs.bladderNotes || '');
+      setOrificesNotes('');
+      setOrificesAltered(false);
+      setRightOrificeAltered(false);
+      setLeftOrificeAltered(false);
+      setLesions([]);
+      setCisAreas([]);
       setConclusions(defs.conclusions || '');
       setIndications(defs.indications || '');
     }
@@ -195,17 +207,17 @@ export default function App() {
   };
 
   const buildPayload = () => ({
-    mode,
+    mode: isCystoscopy ? mode : 'custom',
     anamnesis,
     urethra,
     prostaticUrethra,
     bladderNotes,
-    lesions,
-    cisAreas,
-    orificesAltered,
-    rightOrificeAltered,
-    leftOrificeAltered,
-    orificesNotes,
+    lesions: isCystoscopy ? lesions : [],
+    cisAreas: isCystoscopy ? cisAreas : [],
+    orificesAltered: isCystoscopy ? orificesAltered : false,
+    rightOrificeAltered: isCystoscopy ? rightOrificeAltered : false,
+    leftOrificeAltered: isCystoscopy ? leftOrificeAltered : false,
+    orificesNotes: isCystoscopy ? orificesNotes : '',
     conclusions,
     indications,
   });
@@ -225,11 +237,11 @@ export default function App() {
         patientName,
         patientDob,
         anamnesis,
-        mode,
-        lesions,
-        cisAreas,
-        rightOrificeAltered,
-        leftOrificeAltered,
+        mode: isCystoscopy ? mode : 'custom',
+        lesions: isCystoscopy ? lesions : [],
+        cisAreas: isCystoscopy ? cisAreas : [],
+        rightOrificeAltered: isCystoscopy ? rightOrificeAltered : false,
+        leftOrificeAltered: isCystoscopy ? leftOrificeAltered : false,
         refinedDescription: out.descrizione,
         refinedConclusions: out.conclusioni,
         refinedIndications: out.indicazioni,
@@ -390,9 +402,12 @@ export default function App() {
         />
       )}
 
-      {/* Dati Paziente + Switch Esame Regolare / Alterazione */}
+      {/* Dati Paziente (+ Switch Esame Regolare / Alterazione solo per Cistoscopia) */}
       <section className="rf-card">
-        <div className="rf-grid-patient">
+        <div
+          className={isCystoscopy ? 'rf-grid-patient' : 'rf-grid-2'}
+          style={{ alignItems: 'end' }}
+        >
           <div>
             <label className="rf-label">Paziente (Cognome Nome)</label>
             <input
@@ -411,22 +426,24 @@ export default function App() {
               onChange={(e) => setPatientDob(e.target.value)}
             />
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              onClick={applyRegularMode}
-              className={`rf-btn ${mode === 'regular' ? 'regular-active' : ''}`}
-            >
-              Esame Regolare
-            </button>
-            <button
-              type="button"
-              onClick={applyAlteredMode}
-              className={`rf-btn ${mode === 'altered' ? 'altered-active' : ''}`}
-            >
-              Alterazione
-            </button>
-          </div>
+          {isCystoscopy && (
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={applyRegularMode}
+                className={`rf-btn ${mode === 'regular' ? 'regular-active' : ''}`}
+              >
+                Esame Regolare
+              </button>
+              <button
+                type="button"
+                onClick={applyAlteredMode}
+                className={`rf-btn ${mode === 'altered' ? 'altered-active' : ''}`}
+              >
+                Alterazione
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -477,7 +494,7 @@ export default function App() {
         </div>
       </section>
 
-      {/* Alterazioni & Mappa Vescicale Interattiva */}
+      {/* Alterazioni & Mappa Vescicale Interattiva (solo Cistoscopia) */}
       {isCystoscopy && mode === 'altered' && (
         <section className="rf-card">
           <div className="rf-grid-altered">
