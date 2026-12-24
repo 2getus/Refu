@@ -1,40 +1,46 @@
-/* src/styles/refu.css — Design System Upoint / RefU
-   Linee essenziali, gerarchia netta, massima efficienza clinica (Lavagna + Giorno) */
+/* src/styles/refu.css — Design System essenziale Upoint / RefU */
 
 :root {
-  --bg-main: #08080a;
-  --bg-card: #101014;
-  --bg-elevated: #17171c;
-  --bg-glass: rgba(16, 16, 20, 0.86);
+  --bg-main: #09090b;
+  --bg-surface: #111114;
+  --bg-elevated: #18181c;
+  --bg-glass: rgba(17, 17, 20, 0.88);
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f4f4f5;
-  --text-secondary: #9a9aa6;
-  --accent-gold: #facc15;
-  --accent-gold-soft: rgba(250, 204, 21, 0.1);
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-ink: #fafafa;
+  --accent-on-ink: #09090b;
+  --accent-gold: #eab308;
+  --accent-gold-soft: rgba(234, 179, 8, 0.1);
   --accent-red: #dc2626;
-  --accent-red-soft: rgba(220, 38, 38, 0.14);
+  --accent-red-soft: rgba(220, 38, 38, 0.12);
   --accent-green: #16a34a;
-  --accent-green-soft: rgba(22, 163, 74, 0.14);
-  --radius-card: 16px;
-  --radius-ctrl: 10px;
+  --accent-green-soft: rgba(22, 163, 74, 0.12);
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
 }
 
 body[data-theme='day'] {
-  --bg-main: #f3f4f6;
-  --bg-card: #ffffff;
-  --bg-elevated: #f8fafc;
-  --bg-glass: rgba(255, 255, 255, 0.88);
-  --border-subtle: rgba(9, 9, 11, 0.09);
-  --border-strong: rgba(9, 9, 11, 0.18);
-  --text-primary: #09090b;
+  --bg-main: #f5f5f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f9fafb;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --border-subtle: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --text-primary: #111827;
   --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent-ink: #111827;
+  --accent-on-ink: #ffffff;
   --accent-gold: #b45309;
-  --accent-gold-soft: rgba(245, 158, 11, 0.12);
+  --accent-gold-soft: rgba(217, 119, 6, 0.09);
   --accent-red: #dc2626;
-  --accent-red-soft: #fef2f2;
-  --accent-green: #16a34a;
-  --accent-green-soft: #f0fdf4;
+  --accent-red-soft: rgba(220, 38, 38, 0.07);
+  --accent-green: #15803d;
+  --accent-green-soft: rgba(21, 128, 61, 0.08);
 }
 
 * {
@@ -45,18 +51,20 @@ body {
   margin: 0;
   background-color: var(--bg-main);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif;
-  letter-spacing: -0.01em;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
 }
 
 .rf-shell {
-  max-width: 1060px;
+  max-width: 980px;
   margin: 0 auto;
-  padding: 18px 18px 56px;
+  padding: 20px 20px 72px;
 }
 
-/* Topbar essenziale, flottante, effetto vetro discreto */
+/* Topbar sottile, pulita, allineata al millimetro */
 .rf-topbar {
   position: sticky;
   top: 12px;
@@ -68,34 +76,44 @@ body {
   gap: 12px;
   padding: 10px 14px;
   background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  margin-bottom: 16px;
+  border-radius: var(--radius-lg);
+  margin-bottom: 18px;
 }
 
-/* Selettore moduli a pillola (stile toolbar di precisione) */
+.rf-topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Selettore moduli segmentato */
 .rf-segmented {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 2px;
+  padding: 3px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .rf-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 12px;
-  border-radius: 8px;
-  border: none;
+  border-radius: 7px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: all 0.14s ease;
   white-space: nowrap;
 }
 
@@ -104,32 +122,49 @@ body {
 }
 
 .rf-seg-btn.active {
-  background: var(--bg-card);
+  background: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  border: 1px solid var(--border-subtle);
+  border-color: var(--border-subtle);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
-/* Card pulite con ritmo geometrico */
+/* Superfici / Card sobrie */
 .rf-card {
-  background: var(--bg-card);
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
   margin-bottom: 14px;
-  transition: border-color 0.16s ease;
 }
 
-.rf-card:hover {
-  border-color: var(--border-strong);
+.rf-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.rf-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.rf-section-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
 }
 
 .rf-label {
   display: block;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
   margin-bottom: 6px;
 }
@@ -138,8 +173,8 @@ body {
 .rf-select,
 .rf-textarea {
   width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--radius-ctrl);
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -147,32 +182,36 @@ body {
   font-family: inherit;
   line-height: 1.45;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.rf-input::placeholder,
+.rf-textarea::placeholder {
+  color: var(--text-muted);
 }
 
 .rf-input:focus,
 .rf-select:focus,
 .rf-textarea:focus {
-  border-color: var(--accent-gold);
-  box-shadow: 0 0 0 3px var(--accent-gold-soft);
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
 }
 
-/* Pulsanti tattili e minimalisti */
+/* Pulsanti rigorosi */
 .rf-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 14px;
-  border-radius: var(--radius-ctrl);
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 12.5px;
-  letter-spacing: -0.01em;
   cursor: pointer;
-  transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.14s ease, opacity 0.14s ease, background 0.14s ease;
   white-space: nowrap;
 }
 
@@ -180,17 +219,31 @@ body {
   border-color: var(--border-strong);
 }
 
-.rf-btn:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
 .rf-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
+.rf-btn.primary {
+  background: var(--accent-ink);
+  border-color: var(--accent-ink);
+  color: var(--accent-on-ink);
+}
+
+.rf-btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.rf-btn.ghost:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
 .rf-btn.gold {
-  border-color: rgba(250, 204, 21, 0.45);
+  border-color: rgba(234, 179, 8, 0.35);
   color: var(--accent-gold);
   background: var(--accent-gold-soft);
 }
@@ -213,16 +266,21 @@ body {
   color: #ffffff;
 }
 
-/* Righe cliniche (lesioni / CIS / target) */
+.rf-btn-lg {
+  padding: 10px 18px;
+  font-size: 13px;
+}
+
+/* Righe cliniche */
 .rf-lesion-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 9px 11px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
   background: var(--accent-red-soft);
-  border: 1px solid rgba(220, 38, 38, 0.35);
+  border: 1px solid rgba(220, 38, 38, 0.3);
   font-size: 12.5px;
   margin-bottom: 6px;
 }
@@ -232,10 +290,10 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 9px 11px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
   background: var(--accent-gold-soft);
-  border: 1px solid rgba(250, 204, 21, 0.38);
+  border: 1px solid rgba(234, 179, 8, 0.3);
   font-size: 12.5px;
   margin-bottom: 6px;
 }
@@ -246,15 +304,15 @@ body {
   align-items: center;
   justify-content: center;
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   padding: 12px;
   border: 1px solid var(--border-subtle);
 }
 
 .rf-icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -262,14 +320,14 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.14s ease;
 }
 
 .rf-icon-btn:hover {
   border-color: var(--border-strong);
 }
 
-/* Griglie proporzionate */
+/* Griglie */
 .rf-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -293,14 +351,19 @@ body {
 .rf-action-bar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
-  padding-top: 4px;
+  padding-top: 6px;
+}
+
+.rf-preview-box {
+  border-left: 3px solid var(--accent-ink);
 }
 
 @media (max-width: 760px) {
   .rf-shell {
-    padding: 12px 12px 44px;
+    padding: 12px 12px 48px;
   }
   .rf-topbar {
     position: static;
@@ -313,5 +376,11 @@ body {
   .rf-segmented {
     width: 100%;
     overflow-x: auto;
+  }
+  .rf-action-bar {
+    justify-content: stretch;
+  }
+  .rf-action-bar .rf-btn {
+    flex: 1;
   }
 }
