@@ -27,7 +27,7 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
   const [rawText, setRawText] = useState('');
   const [fileName, setFileName] = useState('');
   const [loadingFile, setLoadingFile] = useState(false);
-  const [summarizing, setSummarizing] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
 
@@ -58,7 +58,7 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
       }
 
       if (!extracted) {
-        setError('Nessun testo leggibile trovato (se è un PDF scansionato serve OCR o incolla il testo).');
+        setError('Nessun testo leggibile trovato nel documento.');
       } else {
         setRawText((prev) => (prev ? `${prev}\n\n${extracted}` : extracted));
       }
@@ -70,10 +70,10 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
     }
   };
 
-  const handleExtractAnamnesisAI = async () => {
+  const handleExtractAnamnesis = async () => {
     if (!rawText.trim()) return;
     setError('');
-    setSummarizing(true);
+    setProcessing(true);
     try {
       const summary = await summarizeAnamnesisWithAI(rawText.trim(), activeModule);
       if (summary) {
@@ -81,9 +81,9 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
         setIsOpen(false);
       }
     } catch {
-      setError('Errore durante la sintesi AI dell’anamnesi.');
+      setError('Errore durante l’elaborazione dell’anamnesi.');
     } finally {
-      setSummarizing(false);
+      setProcessing(false);
     }
   };
 
@@ -95,52 +95,37 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
 
   if (!isOpen) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
         <button
           type="button"
-          className="rf-btn gold"
+          className="rf-btn"
           onClick={() => setIsOpen(true)}
         >
-          📥 Importa PDF / Word / TXT o Campo libero
+          Importa documento (.pdf, .docx, .txt)
         </button>
       </div>
     );
   }
 
   return (
-    <section
-      className="rf-card"
-      style={{ borderColor: 'rgba(250, 204, 21, 0.45)' }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 8,
-          marginBottom: 10,
-          flexWrap: 'wrap',
-        }}
-      >
+    <section className="rf-card">
+      <div className="rf-card-header">
         <div>
-          <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--accent-gold)' }}>
-            Importazione rapida & Sintesi AI Anamnesi (stile XWAY)
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            Carica <strong>.pdf</strong>, <strong>.docx</strong>, <strong>.txt</strong> o incolla testo libero, poi clicca <strong>Estrai Anamnesi (AI)</strong>.
+          <div className="rf-section-title">Importazione documenti clinici</div>
+          <div className="rf-section-sub">
+            Carica un file .pdf, .docx o .txt oppure incolla testo libero per estrarre l’anamnesi.
           </div>
         </div>
         <button
           type="button"
-          className="rf-btn"
-          style={{ padding: '5px 10px', fontSize: 12 }}
+          className="rf-btn ghost"
           onClick={() => setIsOpen(false)}
         >
           Chiudi
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
         <input
           ref={fileInputRef}
           type="file"
@@ -150,22 +135,22 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
         />
         <button
           type="button"
-          className="rf-btn gold"
-          disabled={loadingFile || summarizing}
+          className="rf-btn"
+          disabled={loadingFile || processing}
           onClick={() => fileInputRef.current?.click()}
         >
-          {loadingFile ? 'Lettura file...' : '📄 Scegli file PDF / Word / TXT'}
+          {loadingFile ? 'Lettura file...' : 'Scegli file'}
         </button>
         {fileName && (
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            File: <strong>{fileName}</strong>
+            {fileName}
           </span>
         )}
         {rawText && (
           <button
             type="button"
-            className="rf-btn"
-            style={{ marginLeft: 'auto', fontSize: 11.5, padding: '5px 9px' }}
+            className="rf-btn ghost"
+            style={{ marginLeft: 'auto', fontSize: 12 }}
             onClick={() => {
               setRawText('');
               setFileName('');
@@ -183,8 +168,8 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
             padding: '8px 10px',
             borderRadius: 8,
             background: 'var(--accent-red-soft)',
-            border: '1px solid rgba(220, 38, 38, 0.45)',
-            color: '#fca5a5',
+            border: '1px solid rgba(220, 38, 38, 0.35)',
+            color: '#ef4444',
             fontSize: 12,
             marginBottom: 10,
           }}
@@ -193,48 +178,48 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
         </div>
       )}
 
-      <label className="rf-label">Testo importato / Campo libero</label>
+      <label className="rf-label">Testo importato</label>
       <textarea
         rows={5}
         className="rf-textarea"
-        placeholder="Incolla qui referti precedenti, anamnesi, esiti istologici o appunti clinici..."
+        placeholder="Incolla qui referti precedenti, anamnesi o esiti istologici..."
         value={rawText}
         onChange={(e) => setRawText(e.target.value)}
-        style={{ marginBottom: 10, lineHeight: 1.45 }}
+        style={{ marginBottom: 12 }}
       />
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button
           type="button"
-          className="rf-btn primary-red"
-          disabled={!rawText.trim() || summarizing}
-          onClick={handleExtractAnamnesisAI}
+          className="rf-btn primary"
+          disabled={!rawText.trim() || processing}
+          onClick={handleExtractAnamnesis}
         >
-          {summarizing ? 'Sintesi AI in corso...' : '✨ Estrai Anamnesi (AI)'}
+          {processing ? 'Estrazione in corso...' : 'Estrai anamnesi'}
         </button>
         <button
           type="button"
           className="rf-btn"
-          disabled={!rawText.trim() || summarizing}
+          disabled={!rawText.trim() || processing}
           onClick={() => applyTo('anamnesis')}
         >
-          → Incolla grezzo in Anamnesi
+          Incolla in anamnesi
         </button>
         <button
           type="button"
           className="rf-btn"
-          disabled={!rawText.trim() || summarizing}
+          disabled={!rawText.trim() || processing}
           onClick={() => applyTo('bladderNotes')}
         >
-          → Invia in Descrizione / Vescica
+          Invia in descrizione
         </button>
         <button
           type="button"
           className="rf-btn"
-          disabled={!rawText.trim() || summarizing}
+          disabled={!rawText.trim() || processing}
           onClick={() => applyTo('conclusions')}
         >
-          → Invia in Conclusioni
+          Invia in conclusioni
         </button>
       </div>
     </section>
