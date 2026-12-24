@@ -416,9 +416,21 @@ export default function App() {
 
   return (
     <div className="rf-shell">
-      {/* Topbar identica a Upoint: marchio R + moduli segmentati + marchio Upoint cliccabile */}
+      {/* Topbar identica a Upoint: tasto U a sinistra + marchio R + moduli segmentati */}
       <header className="rf-topbar">
         <div className="rf-topbar-group">
+          <button
+            type="button"
+            className="up-home-brand-wrap"
+            onClick={handleReturnToUpoint}
+            title="Torna alla lista pazienti su Upoint"
+            aria-label="Torna a Upoint"
+          >
+            <span className="up-tactile-u-btn">
+              <span className="up-tactile-u-glyph">U</span>
+            </span>
+          </button>
+
           <RefuLogo
             height={34}
             onClick={() => setActiveModuleId('cystoscopy')}
@@ -455,19 +467,6 @@ export default function App() {
         </div>
 
         <div className="rf-topbar-group" style={{ gap: 10 }}>
-          <button
-            type="button"
-            className="up-home-brand-wrap"
-            onClick={handleReturnToUpoint}
-            title="Torna alla lista pazienti su Upoint"
-            aria-label="Torna a Upoint"
-          >
-            <span className="up-tactile-u-btn">
-              <span className="up-tactile-u-glyph">U</span>
-            </span>
-            <span className="up-brand-point-text">point</span>
-          </button>
-
           <button type="button" onClick={loadTestNegative} className="rf-btn ghost">
             Negativo
           </button>
