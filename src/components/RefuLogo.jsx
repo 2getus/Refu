@@ -1,48 +1,75 @@
 import React from 'react';
 
-export function RefuLogo({ height = 34 }) {
+export function RefuLogo({ height = 34, onClick, title = 'RefU' }) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 148 44"
-      height={height}
-      style={{ display: 'block' }}
-      aria-label="RefU"
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'transparent',
+        border: 'none',
+        padding: 0,
+        cursor: onClick ? 'pointer' : 'default',
+        lineHeight: 0,
+      }}
     >
-      {/* Lettere RefU in rosso clinico */}
-      <text
-        x="0"
-        y="34"
-        fill="#dc2626"
-        fontFamily="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-        fontWeight="900"
-        fontSize="36"
-        letterSpacing="-1.5"
+      <svg
+        height={height}
+        viewBox="0 0 64 64"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        role="img"
+        aria-label={title}
       >
-        RefU
-      </text>
-      {/* Punta di stilografica gialla integrata nella parte finale della lettera R */}
-      <g transform="translate(17.5, 22.5) rotate(24)">
-        <polygon
-          points="0,0 7,3.2 2,13 -2,9.5"
-          fill="#facc15"
-          stroke="#ca8a04"
-          strokeWidth="0.6"
+        {/* Corpo della R gialla (asta verticale + occhiello superiore) */}
+        <path
+          d="M14 10H35C44.5 10 50 15.2 50 23.2C50 30.2 45.4 35.1 38.2 36.2L14 36.2V10Z"
+          fill="#FACC15"
         />
-        <line x1="0" y1="0" x2="0" y2="9.5" stroke="#18181b" strokeWidth="0.8" />
-        <circle cx="0" cy="4.2" r="0.9" fill="#18181b" />
-      </g>
-    </svg>
-  );
-}
+        {/* Occhiello interno (taglio pulito) */}
+        <path
+          d="M23 18.2H34.2C38.4 18.2 40.8 20.1 40.8 23.2C40.8 26.3 38.4 28.2 34.2 28.2H23V18.2Z"
+          fill="var(--bg-surface, #111114)"
+        />
+        {/* Asta verticale sinistra fino alla base */}
+        <rect x="14" y="10" width="9" height="44" rx="1.5" fill="#FACC15" />
 
-export function getRefuLogoSvgString(height = 28) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 44" height="${height}" style="display:block;">
-    <text x="0" y="34" fill="#dc2626" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="36" letter-spacing="-1.5">RefU</text>
-    <g transform="translate(17.5, 22.5) rotate(24)">
-      <polygon points="0,0 7,3.2 2,13 -2,9.5" fill="#facc15" stroke="#ca8a04" stroke-width="0.6" />
-      <line x1="0" y1="0" x2="0" y2="9.5" stroke="#18181b" stroke-width="0.8" />
-      <circle cx="0" cy="4.2" r="0.9" fill="#18181b" />
-    </g>
-  </svg>`;
+        {/* Gamba inclinata gialla (parte superiore) */}
+        <path
+          d="M30.5 34.5L40.5 34.5L46.5 43.2L37.8 45.8L30.5 34.5Z"
+          fill="#FACC15"
+        />
+
+        {/* Pennino della penna stilografica rosso come piede finale della gamba */}
+        <g transform="translate(0 0)">
+          <path
+            d="M37.8 45.8L46.5 43.2L54 55.8L39.8 53.2L37.8 45.8Z"
+            fill="#DC2626"
+          />
+          {/* Taglio centrale del pennino */}
+          <line
+            x1="44.2"
+            y1="47.2"
+            x2="52.6"
+            y2="54.8"
+            stroke="var(--bg-surface, #111114)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          {/* Foro di sfiato del pennino */}
+          <circle
+            cx="43.6"
+            cy="46.6"
+            r="1.4"
+            fill="var(--bg-surface, #111114)"
+          />
+        </g>
+      </svg>
+    </button>
+  );
 }
