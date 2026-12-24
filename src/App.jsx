@@ -109,7 +109,7 @@ export default function App() {
   );
 
   const [refined, setRefined] = useState(null);
-  const [loadingAI, setLoadingAI] = useState(false);
+  const [processingReport, setProcessingReport] = useState(false);
 
   useEffect(() => {
     const defs = activeModule.regularDefaults || {};
@@ -135,6 +135,15 @@ export default function App() {
     }
     setRefined(null);
   }, [activeModuleId]);
+
+  const handleReturnToUpoint = () => {
+    const fallbackUrl =
+      import.meta.env.VITE_UPOINT_URL ||
+      (document.referrer && document.referrer.startsWith('http')
+        ? document.referrer
+        : '/');
+    window.location.href = initialParams.returnUrl || fallbackUrl;
+  };
 
   const handleApplyImportedText = (targetField, text) => {
     if (targetField === 'anamnesis') {
@@ -222,11 +231,11 @@ export default function App() {
     indications,
   });
 
-  const handleRefineAI = async () => {
-    setLoadingAI(true);
+  const handleRefineReport = async () => {
+    setProcessingReport(true);
     const out = await refineReportWithAI(buildPayload(), activeModule);
     setRefined(out);
-    setLoadingAI(false);
+    setProcessingReport(false);
   };
 
   const handlePrintA4 = () => {
@@ -302,10 +311,15 @@ export default function App() {
 
   return (
     <div className="rf-shell">
-      {/* Topbar in stile Upoint */}
+      {/* Topbar essenziale: simbolo R cliccabile + moduli segmentati + ritorno Upoint */}
       <header className="rf-topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <RefuLogo height={32} />
+        <div className="rf-topbar-group">
+          <RefuLogo
+            height={34}
+            onClick={() => setActiveModuleId('cystoscopy')}
+            title="RefU"
+          />
+
           <div className="rf-segmented" role="tablist" aria-label="Seleziona modulo">
             {Object.values(REF_U_MODULES).map((m) => {
               const icon =
@@ -327,45 +341,44 @@ export default function App() {
                   onClick={() => setActiveModuleId(m.id)}
                   title={m.title}
                 >
-                  <span style={{ marginRight: 6 }}>{icon}</span>
-                  {m.shortLabel || m.title}
+                  <span>{icon}</span>
+                  <span>{m.shortLabel || m.title}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" onClick={loadTestNegative} className="rf-btn">
-            Simula Negativo
+        <div className="rf-topbar-group" style={{ gap: 8 }}>
+          <button
+            type="button"
+            className="rf-btn gold"
+            onClick={handleReturnToUpoint}
+            title="Torna alla lista pazienti su Upoint"
+          >
+            ← Upoint
           </button>
-          <button type="button" onClick={loadTestComplex} className="rf-btn">
-            Simula Complesso
+
+          <button type="button" onClick={loadTestNegative} className="rf-btn ghost">
+            Negativo
           </button>
-          {initialParams.returnUrl && (
-            <button
-              type="button"
-              className="rf-btn gold"
-              onClick={() => {
-                window.location.href = initialParams.returnUrl;
-              }}
-            >
-              ← Upoint
-            </button>
-          )}
+          <button type="button" onClick={loadTestComplex} className="rf-btn ghost">
+            Complesso
+          </button>
+
           <button
             type="button"
             className="rf-icon-btn"
             onClick={() => setTheme((t) => (t === 'day' ? 'blackboard' : 'day'))}
-            title={theme === 'day' ? 'Passa a tema Lavagna' : 'Passa a tema Giorno'}
+            title={theme === 'day' ? 'Tema Lavagna' : 'Tema Giorno'}
             aria-label="Cambia tema"
           >
             {theme === 'day' ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#ca8a04" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
             ) : (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#facc15" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="5" />
                 <line x1="12" y1="1" x2="12" y2="3" />
                 <line x1="12" y1="21" x2="12" y2="23" />
@@ -381,13 +394,13 @@ export default function App() {
         </div>
       </header>
 
-      {/* Import rapido PDF / Word / TXT / Campo libero */}
+      {/* Importazione documenti clinici */}
       <ClinicalTextImporter
         activeModule={activeModule}
         onApplyText={handleApplyImportedText}
       />
 
-      {/* Pannello dedicato Biopsia Prostatica (40 sec) */}
+      {/* Pannello dedicato Biopsia Prostatica */}
       {isProstateBiopsy && (
         <ProstateBiopsyPanel
           onImportToAnamnesis={(text) =>
@@ -448,7 +461,7 @@ export default function App() {
       </section>
 
       {/* Anamnesi & Distretti */}
-      <section className="rf-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <section className="rf-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
           <label className="rf-label">Anamnesi ed Indicazione</label>
           <textarea
@@ -499,10 +512,10 @@ export default function App() {
         <section className="rf-card">
           <div className="rf-grid-altered">
             <div>
-              <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 4 }}>
+              <div className="rf-section-title" style={{ marginBottom: 4 }}>
                 Lesioni & Sospetto CIS (NBI)
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
+              <div className="rf-section-sub" style={{ marginBottom: 12 }}>
                 Clicca una zona sullo schema → sede attiva:{' '}
                 <strong style={{ color: 'var(--accent-gold)' }}>
                   {getBladderZoneById(selectedZoneId).label}
@@ -612,7 +625,7 @@ export default function App() {
               ))}
 
               <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
-                <label style={{ fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <input
                     type="checkbox"
                     checked={orificesAltered}
@@ -693,14 +706,11 @@ export default function App() {
         </div>
       </section>
 
-      {/* Anteprima Referto Elaborato (AI) */}
+      {/* Anteprima Referto Elaborato */}
       {refined && (
-        <section
-          className="rf-card"
-          style={{ borderLeft: '4px solid var(--accent-red)' }}
-        >
-          <div className="rf-label" style={{ color: 'var(--accent-gold)', marginBottom: 6 }}>
-            Anteprima Referto Elaborato (AI)
+        <section className="rf-card rf-preview-box">
+          <div className="rf-label" style={{ marginBottom: 6 }}>
+            Anteprima referto
           </div>
           <p style={{ margin: '0 0 8px', fontSize: 13.5, lineHeight: 1.55 }}>
             {refined.descrizione}
@@ -715,23 +725,21 @@ export default function App() {
       )}
 
       {/* Barra Azioni */}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+      <div className="rf-action-bar">
         <button
           type="button"
-          onClick={handleRefineAI}
-          disabled={loadingAI}
-          className="rf-btn gold"
-          style={{ padding: '10px 16px', fontSize: 13.5 }}
+          onClick={handleRefineReport}
+          disabled={processingReport}
+          className="rf-btn rf-btn-lg"
         >
-          {loadingAI ? 'Elaborazione AI...' : '✨ Rielabora con AI'}
+          {processingReport ? 'Elaborazione in corso...' : 'Rielabora testo'}
         </button>
         <button
           type="button"
           onClick={handlePrintA4}
-          className="rf-btn primary-red"
-          style={{ padding: '10px 16px', fontSize: 13.5 }}
+          className="rf-btn primary-red rf-btn-lg"
         >
-          🖨️ Esporta PDF (Singola pagina A4)
+          Esporta PDF (A4)
         </button>
       </div>
     </div>
