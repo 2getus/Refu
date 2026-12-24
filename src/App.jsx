@@ -27,6 +27,9 @@ function readUpointParams() {
       room: '',
       anamnesis: '',
       returnUrl: '',
+      followupDate: '',
+      followupTime: '',
+      followupClinic: '',
     };
   }
   const sp = new URLSearchParams(window.location.search);
@@ -39,7 +42,16 @@ function readUpointParams() {
     room: sp.get('room') || '',
     anamnesis: sp.get('anamnesis') || '',
     returnUrl: sp.get('return_url') || '',
+    followupDate: sp.get('followup_date') || '',
+    followupTime: sp.get('followup_time') || '',
+    followupClinic: sp.get('followup_clinic') || '',
   };
+}
+
+function formatDateITLocal(iso) {
+  if (!iso || !iso.includes('-')) return iso;
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
 }
 
 export default function App() {
@@ -111,8 +123,59 @@ export default function App() {
   const [refined, setRefined] = useState(null);
   const [processingReport, setProcessingReport] = useState(false);
 
+  // Ripristina bozza e inserisce data/ora/ambulatorio del follow-up al ritorno da Upoint
+  useEffect(() => {
+    if (!initialParams.followupDate) return;
+
+    try {
+      const raw = localStorage.getItem('refu_pending_draft');
+      let baseInd = indications || '';
+
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.activeModuleId) setActiveModuleId(d.activeModuleId);
+        if (d.patientName) setPatientName(d.patientName);
+        if (d.patientDob) setPatientDob(d.patientDob);
+        if (d.anamnesis !== undefined) setAnamnesis(d.anamnesis);
+        if (d.mode) setMode(d.mode);
+        if (d.urethra !== undefined) setUrethra(d.urethra);
+        if (d.prostaticUrethra !== undefined) setProstaticUrethra(d.prostaticUrethra);
+        if (d.bladderNotes !== undefined) setBladderNotes(d.bladderNotes);
+        if (Array.isArray(d.lesions)) setLesions(d.lesions);
+        if (Array.isArray(d.cisAreas)) setCisAreas(d.cisAreas);
+        if (d.orificesAltered !== undefined) setOrificesAltered(d.orificesAltered);
+        if (d.rightOrificeAltered !== undefined) setRightOrificeAltered(d.rightOrificeAltered);
+        if (d.leftOrificeAltered !== undefined) setLeftOrificeAltered(d.leftOrificeAltered);
+        if (d.orificesNotes !== undefined) setOrificesNotes(d.orificesNotes);
+        if (d.conclusions !== undefined) setConclusions(d.conclusions);
+        baseInd = d.indications || '';
+        localStorage.removeItem('refu_pending_draft');
+      }
+
+      const dateIT = formatDateITLocal(initialParams.followupDate);
+      const timeTxt = initialParams.followupTime
+        ? ` alle ore ${initialParams.followupTime.slice(0, 5)}`
+        : '';
+      const placeTxt = initialParams.followupClinic
+        ? ` presso ${initialParams.followupClinic}`
+        : '';
+      const followupLine = `Programmato controllo di follow-up in data ${dateIT}${timeTxt}${placeTxt}.`;
+
+      if (!baseInd.includes(dateIT)) {
+        setIndications(baseInd ? `${baseInd}\n${followupLine}` : followupLine);
+      } else {
+        setIndications(baseInd);
+      }
+      setRefined(null);
+    } catch {
+      // ignora
+    }
+  }, [initialParams]);
+
   useEffect(() => {
     const defs = activeModule.regularDefaults || {};
+    if (initialParams.followupDate) return;
+
     if (isCystoscopy && mode === 'regular') {
       setUrethra(defs.urethra || '');
       setProstaticUrethra(defs.prostaticUrethra || '');
@@ -140,6 +203,51 @@ export default function App() {
     const fallbackUrl =
       import.meta.env.VITE_UPOINT_URL || 'https://upoint-alpha.vercel.app';
     window.location.href = initialParams.returnUrl || fallbackUrl;
+  };
+
+  // Salva bozza del referto e apre Upoint per prenotare il controllo di follow-up
+  const handleBookFollowupInUpoint = () => {
+    try {
+      const draft = {
+        activeModuleId,
+        patientName,
+        patientDob,
+        anamnesis,
+        mode,
+        urethra,
+        prostaticUrethra,
+        bladderNotes,
+        lesions,
+        cisAreas,
+        orificesAltered,
+        rightOrificeAltered,
+        leftOrificeAltered,
+        orificesNotes,
+        conclusions,
+        indications,
+      };
+      localStorage.setItem('refu_pending_draft', JSON.stringify(draft));
+    } catch {
+      // ignora eventuali limiti storage
+    }
+
+    const baseUpoint =
+      import.meta.env.VITE_UPOINT_URL || 'https://upoint-alpha.vercel.app';
+    const currentReturn = new URL(window.location.href);
+    currentReturn.searchParams.delete('followup_date');
+    currentReturn.searchParams.delete('followup_time');
+    currentReturn.searchParams.delete('followup_clinic');
+
+    const target = new URL(baseUpoint);
+    target.searchParams.set('action', 'book_followup');
+    if (initialParams.appointmentId) {
+      target.searchParams.set('appointment_id', initialParams.appointmentId);
+    }
+    if (patientName) target.searchParams.set('patient', patientName);
+    if (patientDob) target.searchParams.set('dob', patientDob);
+    target.searchParams.set('return_url', currentReturn.toString());
+
+    window.location.href = target.toString();
   };
 
   const handleApplyImportedText = (targetField, text) => {
@@ -683,7 +791,7 @@ export default function App() {
         </section>
       )}
 
-      {/* Conclusioni e Indicazioni */}
+      {/* Conclusioni e Indicazioni + Prenotazione Follow-up su Upoint */}
       <section className="rf-card">
         <div className="rf-grid-2">
           <div>
@@ -704,6 +812,30 @@ export default function App() {
               onChange={(e) => setIndications(e.target.value)}
             />
           </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            marginTop: 12,
+            paddingTop: 12,
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+        >
+          <span className="rf-section-sub" style={{ margin: 0 }}>
+            Serve un controllo di follow-up? Prenotalo e inserisci data, ora e ambulatorio nel referto.
+          </span>
+          <button
+            type="button"
+            className="rf-btn gold"
+            onClick={handleBookFollowupInUpoint}
+          >
+            Programma controllo su Upoint
+          </button>
         </div>
       </section>
 
