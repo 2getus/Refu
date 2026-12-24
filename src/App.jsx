@@ -294,18 +294,33 @@ export default function App() {
       <header className="rf-topbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <RefuLogo height={32} />
-          <select
-            className="rf-select"
-            style={{ width: 'auto', fontWeight: 700, padding: '6px 10px' }}
-            value={activeModuleId}
-            onChange={(e) => setActiveModuleId(e.target.value)}
-          >
-            {Object.values(REF_U_MODULES).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.title}
-              </option>
-            ))}
-          </select>
+          <div className="rf-segmented" role="tablist" aria-label="Seleziona modulo">
+            {Object.values(REF_U_MODULES).map((m) => {
+              const icon =
+                m.id === 'cystoscopy'
+                  ? '💡'
+                  : m.id === 'urology_visit'
+                  ? '📖'
+                  : m.id === 'prostate_biopsy'
+                  ? '🎯'
+                  : '📄';
+              const isActive = activeModuleId === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`rf-seg-btn ${isActive ? 'active' : ''}`}
+                  onClick={() => setActiveModuleId(m.id)}
+                  title={m.title}
+                >
+                  <span style={{ marginRight: 6 }}>{icon}</span>
+                  {m.shortLabel || m.title}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
