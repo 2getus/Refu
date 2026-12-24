@@ -100,7 +100,7 @@ body {
   flex-wrap: wrap;
 }
 
-/* Tasto tattile meccanico "U" + wordmark "point" (per tornare a Upoint) */
+/* Tasto tattile meccanico "U" (per tornare a Upoint) */
 .up-home-brand-wrap {
   display: inline-flex;
   align-items: center;
@@ -148,16 +148,6 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-
-.up-brand-point-text {
-  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
-  font-style: italic;
-  font-weight: 600;
-  font-size: 20px;
-  line-height: 1;
-  color: #ffffff;
-  letter-spacing: -0.01em;
 }
 
 /* Selettore moduli segmentato */
