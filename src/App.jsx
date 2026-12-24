@@ -138,10 +138,7 @@ export default function App() {
 
   const handleReturnToUpoint = () => {
     const fallbackUrl =
-      import.meta.env.VITE_UPOINT_URL ||
-      (document.referrer && document.referrer.startsWith('http')
-        ? document.referrer
-        : '/');
+      import.meta.env.VITE_UPOINT_URL || 'https://upoint-alpha.vercel.app';
     window.location.href = initialParams.returnUrl || fallbackUrl;
   };
 
@@ -311,7 +308,7 @@ export default function App() {
 
   return (
     <div className="rf-shell">
-      {/* Topbar essenziale: simbolo R cliccabile + moduli segmentati + ritorno Upoint */}
+      {/* Topbar identica a Upoint: marchio R + moduli segmentati + marchio Upoint cliccabile */}
       <header className="rf-topbar">
         <div className="rf-topbar-group">
           <RefuLogo
@@ -349,14 +346,18 @@ export default function App() {
           </div>
         </div>
 
-        <div className="rf-topbar-group" style={{ gap: 8 }}>
+        <div className="rf-topbar-group" style={{ gap: 10 }}>
           <button
             type="button"
-            className="rf-btn gold"
+            className="up-home-brand-wrap"
             onClick={handleReturnToUpoint}
             title="Torna alla lista pazienti su Upoint"
+            aria-label="Torna a Upoint"
           >
-            ← Upoint
+            <span className="up-tactile-u-btn">
+              <span className="up-tactile-u-glyph">U</span>
+            </span>
+            <span className="up-brand-point-text">point</span>
           </button>
 
           <button type="button" onClick={loadTestNegative} className="rf-btn ghost">
