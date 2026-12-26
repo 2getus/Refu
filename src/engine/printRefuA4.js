@@ -1,5 +1,6 @@
 // src/engine/printRefuA4.js
-// Generatore PDF singola pagina A4 per RefU (1 colonna se regolare, 2 colonne con mappa se alterato)
+// Generatore PDF singola pagina A4 per RefU (1 colonna se regolare/senza mappa,
+// 2 colonne con mappa vescicale se modulo con interactivePanel === 'bladder_map' in modalità 'altered').
 
 import { getRefuLogoSvgString } from '../components/RefuLogo';
 import { renderBladderMapSvgString } from '../components/BladderMapSvg';
@@ -13,16 +14,24 @@ function escapeHtml(str) {
 }
 
 export function printRefuReportA4({ activeModule, reportData }) {
-  const showBladderMap = Boolean(activeModule?.hasBladderMap) && reportData.mode === 'altered';
+  const data = reportData || {};
+  const hasMapPanel =
+    activeModule?.interactivePanel === 'bladder_map' ||
+    Boolean(activeModule?.hasBladderMap);
+  const showBladderMap = hasMapPanel && data.mode === 'altered';
   const today = new Date().toLocaleDateString('it-IT');
   const logoSvg = getRefuLogoSvgString(28);
 
+  const docTitle =
+    activeModule?.label || activeModule?.title || 'Referto Specialistico';
+  const docSubtitle = activeModule?.badge || activeModule?.subtitle || '';
+
   const bladderSvg = showBladderMap
     ? renderBladderMapSvgString({
-        lesions: reportData.lesions || [],
-        cisAreas: reportData.cisAreas || [],
-        rightOrificeAltered: Boolean(reportData.rightOrificeAltered),
-        leftOrificeAltered: Boolean(reportData.leftOrificeAltered),
+        lesions: data.lesions || [],
+        cisAreas: data.cisAreas || [],
+        rightOrificeAltered: Boolean(data.rightOrificeAltered),
+        leftOrificeAltered: Boolean(data.leftOrificeAltered),
         width: 230,
       })
     : '';
@@ -31,7 +40,7 @@ export function printRefuReportA4({ activeModule, reportData }) {
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <title>RefU — ${escapeHtml(activeModule?.title || 'Referto')} ${escapeHtml(reportData.patientName || '')}</title>
+  <title>RefU — ${escapeHtml(docTitle)} ${escapeHtml(data.patientName || '')}</title>
   <style>
     @page { size: A4 portrait; margin: 13mm 14mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -130,29 +139,29 @@ export function printRefuReportA4({ activeModule, reportData }) {
   <div class="header">
     <div>${logoSvg}</div>
     <div>
-      <div class="doc-title">${escapeHtml(activeModule?.title || 'Referto Specialistico')}</div>
-      <div class="doc-sub">${escapeHtml(activeModule?.subtitle || '')}</div>
+      <div class="doc-title">${escapeHtml(docTitle)}</div>
+      <div class="doc-sub">${escapeHtml(docSubtitle)}</div>
     </div>
   </div>
 
   <div class="patient-box">
     <div>
       <div class="kicker">Paziente</div>
-      <div class="val">${escapeHtml(reportData.patientName || '—')}</div>
+      <div class="val">${escapeHtml(data.patientName || '—')}</div>
     </div>
     <div>
       <div class="kicker">Data di nascita</div>
-      <div class="val">${escapeHtml(reportData.patientDob || '—')}</div>
+      <div class="val">${escapeHtml(data.patientDob || '—')}</div>
     </div>
     <div>
       <div class="kicker">Data esame</div>
-      <div class="val">${escapeHtml(reportData.examDate || today)}</div>
+      <div class="val">${escapeHtml(data.examDate || today)}</div>
     </div>
   </div>
 
   <div class="section">
     <div class="section-title">Anamnesi ed Indicazione</div>
-    <div>${escapeHtml(reportData.anamnesis || '—')}</div>
+    <div>${escapeHtml(data.anamnesis || '—')}</div>
   </div>
 
   ${
@@ -160,7 +169,7 @@ export function printRefuReportA4({ activeModule, reportData }) {
       ? `<div class="two-col">
           <div class="section" style="margin-bottom:0;">
             <div class="section-title">Descrizione Endoscopica</div>
-            <div style="text-align:justify;">${escapeHtml(reportData.refinedDescription || '')}</div>
+            <div style="text-align:justify;white-space:pre-line;">${escapeHtml(data.refinedDescription || '')}</div>
           </div>
           <div class="map-card">
             <div class="kicker" style="margin-bottom:4px;">Mappa Vescicale Proporzionale</div>
@@ -170,18 +179,18 @@ export function printRefuReportA4({ activeModule, reportData }) {
         </div>`
       : `<div class="section">
           <div class="section-title">Descrizione / Obiettività</div>
-          <div style="text-align:justify;">${escapeHtml(reportData.refinedDescription || '')}</div>
+          <div style="text-align:justify;white-space:pre-line;">${escapeHtml(data.refinedDescription || '')}</div>
         </div>`
   }
 
   <div class="callout">
     <div class="section-title" style="border:none;margin-bottom:2px;padding:0;">Conclusioni</div>
-    <div><strong>${escapeHtml(reportData.refinedConclusions || '')}</strong></div>
+    <div style="white-space:pre-line;"><strong>${escapeHtml(data.refinedConclusions || '')}</strong></div>
   </div>
 
   <div class="section">
     <div class="section-title">Indicazioni ed Iter Successivo</div>
-    <div>${escapeHtml(reportData.refinedIndications || '')}</div>
+    <div style="white-space:pre-line;">${escapeHtml(data.refinedIndications || '')}</div>
   </div>
 
   <div class="footer">
