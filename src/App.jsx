@@ -54,6 +54,24 @@ function formatDateITLocal(iso) {
   return `${d}/${m}/${y}`;
 }
 
+function getSafeDefaults(mod) {
+  const rd = mod?.regularDefaults || {};
+  const tpl = mod?.defaultReportTemplate || {};
+  return {
+    urethra: rd.urethra || 'pervia, mucosa regolare; assenza di stenosi.',
+    prostaticUrethra: rd.prostaticUrethra || 'normoconformata, priva di lesioni mucose.',
+    bladderNotes:
+      rd.bladderNotes ||
+      [tpl.tecnica, tpl.reperti].filter(Boolean).join('\n\n') ||
+      'Capacità e distensibilità nella norma.',
+    orificesNotes:
+      rd.orificesNotes ||
+      'Osti ureterali in sede ortotopica, di aspetto normale ed eiaculazione limpida bilateralmente.',
+    conclusions: rd.conclusions || tpl.conclusioni || 'Esame nei limiti della norma.',
+    indications: rd.indications || tpl.indicazioni || '',
+  };
+}
+
 export default function App() {
   const initialParams = useMemo(() => readUpointParams(), []);
   const initialModule = useMemo(
@@ -86,21 +104,24 @@ export default function App() {
 
   const [activeModuleId, setActiveModuleId] = useState(initialModule.id);
   const activeModule = REF_U_MODULES[activeModuleId] || REF_U_MODULES.cystoscopy;
-  const isCystoscopy = activeModule.id === 'cystoscopy';
-  const isProstateBiopsy = activeModule.id === 'prostate_biopsy';
+  const panelType = activeModule.interactivePanel || null;
+  const hasBladderPanel = panelType === 'bladder_map';
+  const hasProstatePanel = panelType === 'prostate_biopsy';
+  const indicationEntries = Object.entries(activeModule.indications || {});
+
+  const initialDefs = useMemo(() => getSafeDefaults(activeModule), [activeModule]);
 
   const [patientName, setPatientName] = useState(initialParams.patient);
   const [patientDob, setPatientDob] = useState(initialParams.dob);
   const [anamnesis, setAnamnesis] = useState(initialParams.anamnesis);
   const [mode, setMode] = useState('regular');
+  const [indicationKey, setIndicationKey] = useState(
+    indicationEntries[0]?.[0] || ''
+  );
 
-  const [urethra, setUrethra] = useState(activeModule.regularDefaults.urethra || '');
-  const [prostaticUrethra, setProstaticUrethra] = useState(
-    activeModule.regularDefaults.prostaticUrethra || ''
-  );
-  const [bladderNotes, setBladderNotes] = useState(
-    activeModule.regularDefaults.bladderNotes || ''
-  );
+  const [urethra, setUrethra] = useState(initialDefs.urethra);
+  const [prostaticUrethra, setProstaticUrethra] = useState(initialDefs.prostaticUrethra);
+  const [bladderNotes, setBladderNotes] = useState(initialDefs.bladderNotes);
   const [selectedZoneId, setSelectedZoneId] = useState('parete_laterale_dx');
 
   const [lesions, setLesions] = useState([]);
@@ -109,16 +130,10 @@ export default function App() {
   const [orificesAltered, setOrificesAltered] = useState(false);
   const [rightOrificeAltered, setRightOrificeAltered] = useState(false);
   const [leftOrificeAltered, setLeftOrificeAltered] = useState(false);
-  const [orificesNotes, setOrificesNotes] = useState(
-    activeModule.regularDefaults.orificesNotes || ''
-  );
+  const [orificesNotes, setOrificesNotes] = useState(initialDefs.orificesNotes);
 
-  const [conclusions, setConclusions] = useState(
-    activeModule.regularDefaults.conclusions || ''
-  );
-  const [indications, setIndications] = useState(
-    activeModule.regularDefaults.indications || ''
-  );
+  const [conclusions, setConclusions] = useState(initialDefs.conclusions);
+  const [indications, setIndications] = useState(initialDefs.indications);
 
   const [refined, setRefined] = useState(null);
   const [processingReport, setProcessingReport] = useState(false);
@@ -138,6 +153,7 @@ export default function App() {
         if (d.patientDob) setPatientDob(d.patientDob);
         if (d.anamnesis !== undefined) setAnamnesis(d.anamnesis);
         if (d.mode) setMode(d.mode);
+        if (d.indicationKey !== undefined) setIndicationKey(d.indicationKey);
         if (d.urethra !== undefined) setUrethra(d.urethra);
         if (d.prostaticUrethra !== undefined) setProstaticUrethra(d.prostaticUrethra);
         if (d.bladderNotes !== undefined) setBladderNotes(d.bladderNotes);
@@ -173,28 +189,32 @@ export default function App() {
   }, [initialParams]);
 
   useEffect(() => {
-    const defs = activeModule.regularDefaults || {};
+    const defs = getSafeDefaults(activeModule);
+    const nextIndKeys = Object.keys(activeModule.indications || {});
+    setIndicationKey((prev) => (nextIndKeys.includes(prev) ? prev : nextIndKeys[0] || ''));
+
     if (initialParams.followupDate) return;
 
-    if (isCystoscopy && mode === 'regular') {
-      setUrethra(defs.urethra || '');
-      setProstaticUrethra(defs.prostaticUrethra || '');
-      setBladderNotes(defs.bladderNotes || '');
-      setOrificesNotes(defs.orificesNotes || '');
-      setConclusions(defs.conclusions || '');
-      setIndications(defs.indications || '');
-    } else if (!isCystoscopy) {
+    if (hasBladderPanel && mode === 'regular') {
+      setUrethra(defs.urethra);
+      setProstaticUrethra(defs.prostaticUrethra);
+      setBladderNotes(defs.bladderNotes);
+      setOrificesNotes(defs.orificesNotes);
+      setConclusions(defs.conclusions);
+      setIndications(defs.indications);
+    } else if (!hasBladderPanel) {
+      setMode('regular');
       setUrethra('');
       setProstaticUrethra('');
-      setBladderNotes(defs.bladderNotes || '');
+      setBladderNotes(defs.bladderNotes);
       setOrificesNotes('');
       setOrificesAltered(false);
       setRightOrificeAltered(false);
       setLeftOrificeAltered(false);
       setLesions([]);
       setCisAreas([]);
-      setConclusions(defs.conclusions || '');
-      setIndications(defs.indications || '');
+      setConclusions(defs.conclusions);
+      setIndications(defs.indications);
     }
     setRefined(null);
   }, [activeModuleId]);
@@ -214,6 +234,7 @@ export default function App() {
         patientDob,
         anamnesis,
         mode,
+        indicationKey,
         urethra,
         prostaticUrethra,
         bladderNotes,
@@ -262,19 +283,19 @@ export default function App() {
   };
 
   const applyRegularMode = () => {
-    const defs = activeModule.regularDefaults || {};
+    const defs = getSafeDefaults(activeModule);
     setMode('regular');
-    setUrethra(defs.urethra || '');
-    setProstaticUrethra(defs.prostaticUrethra || '');
-    setBladderNotes(defs.bladderNotes || '');
+    setUrethra(defs.urethra);
+    setProstaticUrethra(defs.prostaticUrethra);
+    setBladderNotes(defs.bladderNotes);
     setOrificesAltered(false);
     setRightOrificeAltered(false);
     setLeftOrificeAltered(false);
-    setOrificesNotes(defs.orificesNotes || '');
+    setOrificesNotes(defs.orificesNotes);
     setLesions([]);
     setCisAreas([]);
-    setConclusions(defs.conclusions || '');
-    setIndications(defs.indications || '');
+    setConclusions(defs.conclusions);
+    setIndications(defs.indications);
     setRefined(null);
   };
 
@@ -282,6 +303,14 @@ export default function App() {
     setMode('altered');
     setConclusions('');
     setIndications('');
+    setRefined(null);
+  };
+
+  const applyTemplateDraft = () => {
+    const defs = getSafeDefaults(activeModule);
+    setBladderNotes(defs.bladderNotes);
+    setConclusions(defs.conclusions);
+    if (defs.indications) setIndications(defs.indications);
     setRefined(null);
   };
 
@@ -321,17 +350,18 @@ export default function App() {
   };
 
   const buildPayload = () => ({
-    mode: isCystoscopy ? mode : 'custom',
+    mode: hasBladderPanel ? mode : 'custom',
+    indicationKey,
     anamnesis,
-    urethra,
-    prostaticUrethra,
+    urethra: hasBladderPanel ? urethra : '',
+    prostaticUrethra: hasBladderPanel ? prostaticUrethra : '',
     bladderNotes,
-    lesions: isCystoscopy ? lesions : [],
-    cisAreas: isCystoscopy ? cisAreas : [],
-    orificesAltered: isCystoscopy ? orificesAltered : false,
-    rightOrificeAltered: isCystoscopy ? rightOrificeAltered : false,
-    leftOrificeAltered: isCystoscopy ? leftOrificeAltered : false,
-    orificesNotes: isCystoscopy ? orificesNotes : '',
+    lesions: hasBladderPanel ? lesions : [],
+    cisAreas: hasBladderPanel ? cisAreas : [],
+    orificesAltered: hasBladderPanel ? orificesAltered : false,
+    rightOrificeAltered: hasBladderPanel ? rightOrificeAltered : false,
+    leftOrificeAltered: hasBladderPanel ? leftOrificeAltered : false,
+    orificesNotes: hasBladderPanel ? orificesNotes : '',
     conclusions,
     indications,
   });
@@ -344,18 +374,19 @@ export default function App() {
   };
 
   const handlePrintA4 = () => {
-    const out = refined || buildClinicalFallbackReport(buildPayload(), activeModule);
+    const payload = buildPayload();
+    const out = refined || buildClinicalFallbackReport(payload, activeModule);
     printRefuReportA4({
       activeModule,
       reportData: {
         patientName,
         patientDob,
         anamnesis,
-        mode: isCystoscopy ? mode : 'custom',
-        lesions: isCystoscopy ? lesions : [],
-        cisAreas: isCystoscopy ? cisAreas : [],
-        rightOrificeAltered: isCystoscopy ? rightOrificeAltered : false,
-        leftOrificeAltered: isCystoscopy ? leftOrificeAltered : false,
+        mode: payload.mode,
+        lesions: payload.lesions,
+        cisAreas: payload.cisAreas,
+        rightOrificeAltered: payload.rightOrificeAltered,
+        leftOrificeAltered: payload.leftOrificeAltered,
         refinedDescription: out.descrizione,
         refinedConclusions: out.conclusioni,
         refinedIndications: out.indicazioni,
@@ -439,14 +470,7 @@ export default function App() {
 
           <div className="rf-segmented" role="tablist" aria-label="Seleziona modulo">
             {Object.values(REF_U_MODULES).map((m) => {
-              const icon =
-                m.id === 'cystoscopy'
-                  ? '💡'
-                  : m.id === 'urology_visit'
-                  ? '📖'
-                  : m.id === 'prostate_biopsy'
-                  ? '🎯'
-                  : '📄';
+              const icon = m.icon || '📄';
               const isActive = activeModuleId === m.id;
               return (
                 <button
@@ -456,10 +480,10 @@ export default function App() {
                   aria-selected={isActive}
                   className={`rf-seg-btn ${isActive ? 'active' : ''}`}
                   onClick={() => setActiveModuleId(m.id)}
-                  title={m.title}
+                  title={m.title || m.label}
                 >
                   <span>{icon}</span>
-                  <span>{m.shortLabel || m.title}</span>
+                  <span>{m.shortLabel || m.label || m.title}</span>
                 </button>
               );
             })}
@@ -509,7 +533,7 @@ export default function App() {
       />
 
       {/* Pannello dedicato Biopsia Prostatica */}
-      {isProstateBiopsy && (
+      {hasProstatePanel && (
         <ProstateBiopsyPanel
           onImportToAnamnesis={(text) =>
             setAnamnesis((prev) => (prev ? `${prev}\n\n${text}` : text))
@@ -523,10 +547,10 @@ export default function App() {
         />
       )}
 
-      {/* Dati Paziente (+ Switch Esame Regolare / Alterazione solo per Cistoscopia) */}
+      {/* Dati Paziente (+ Switch Esame Regolare / Alterazione per moduli con mappa vescicale) */}
       <section className="rf-card">
         <div
-          className={isCystoscopy ? 'rf-grid-patient' : 'rf-grid-2'}
+          className={hasBladderPanel ? 'rf-grid-patient' : 'rf-grid-2'}
           style={{ alignItems: 'end' }}
         >
           <div>
@@ -547,7 +571,7 @@ export default function App() {
               onChange={(e) => setPatientDob(e.target.value)}
             />
           </div>
-          {isCystoscopy && (
+          {hasBladderPanel && (
             <div style={{ display: 'flex', gap: 6 }}>
               <button
                 type="button"
@@ -568,20 +592,50 @@ export default function App() {
         </div>
       </section>
 
-      {/* Anamnesi & Distretti */}
+      {/* Anamnesi, Indicazione clinica & Distretti */}
       <section className="rf-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div>
-          <label className="rf-label">Anamnesi ed Indicazione</label>
-          <textarea
-            rows={2}
-            className="rf-textarea"
-            placeholder="Es. Macroematuria, controllo post-TURB, microematuria..."
-            value={anamnesis}
-            onChange={(e) => setAnamnesis(e.target.value)}
-          />
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'end',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label className="rf-label">Anamnesi ed Indicazione</label>
+            <textarea
+              rows={2}
+              className="rf-textarea"
+              placeholder="Es. Macroematuria, controllo post-TURB, microematuria..."
+              value={anamnesis}
+              onChange={(e) => setAnamnesis(e.target.value)}
+            />
+          </div>
+
+          {indicationEntries.length > 0 && (
+            <div style={{ minWidth: 220 }}>
+              <label className="rf-label">Prompt / Indicazione Clinica</label>
+              <select
+                className="rf-select"
+                value={indicationKey}
+                onChange={(e) => {
+                  setIndicationKey(e.target.value);
+                  setRefined(null);
+                }}
+              >
+                {indicationEntries.map(([key, cfg]) => (
+                  <option key={key} value={key}>
+                    {cfg.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
-        {isCystoscopy && (
+        {hasBladderPanel && (
           <div className="rf-grid-2">
             <div>
               <label className="rf-label">Uretra</label>
@@ -603,11 +657,30 @@ export default function App() {
         )}
 
         <div>
-          <label className="rf-label">
-            {isCystoscopy ? 'Vescica (capacità, distensibilità, mezzo)' : 'Obiettività / Descrizione'}
-          </label>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 6,
+            }}
+          >
+            <label className="rf-label" style={{ margin: 0 }}>
+              {hasBladderPanel
+                ? 'Vescica / Referto base (template)'
+                : 'Obiettività / Descrizione'}
+            </label>
+            <button
+              type="button"
+              className="rf-btn ghost"
+              style={{ padding: '3px 8px', fontSize: 11.5 }}
+              onClick={applyTemplateDraft}
+            >
+              Applica Template
+            </button>
+          </div>
           <textarea
-            rows={2}
+            rows={3}
             className="rf-textarea"
             value={bladderNotes}
             onChange={(e) => setBladderNotes(e.target.value)}
@@ -615,8 +688,8 @@ export default function App() {
         </div>
       </section>
 
-      {/* Alterazioni & Mappa Vescicale Interattiva (solo Cistoscopia) */}
-      {isCystoscopy && mode === 'altered' && (
+      {/* Alterazioni & Mappa Vescicale Interattiva */}
+      {hasBladderPanel && mode === 'altered' && (
         <section className="rf-card">
           <div className="rf-grid-altered">
             <div>
