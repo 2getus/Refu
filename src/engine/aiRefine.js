@@ -1,6 +1,8 @@
 // src/engine/aiRefine.js
-// Motore AI adattivo per RefU: legge le regole di scrittura del modulo attivo
-// (es. Cistoscopia, Visita Specialistica, ecc.) e include un fallback clinico locale.
+// Motore AI adattivo per RefU (architettura XWAY):
+// legge template (defaultReportTemplate), parametri obbligatori (requiredParameters),
+// regole di prompt (promptRules) e indicazioni cliniche del modulo attivo.
+// Include un fallback clinico locale deterministico e retrocompatibile.
 
 import { getBladderZoneById } from '../components/BladderMapSvg';
 
@@ -9,35 +11,70 @@ function formatSize(mm) {
   return n >= 10 ? `${(n / 10).toFixed(1).replace('.0', '')} cm` : `${n} mm`;
 }
 
+function getModuleTemplate(activeModule) {
+  const tpl = activeModule?.defaultReportTemplate;
+  if (tpl) {
+    return {
+      descrizione: [tpl.tecnica, tpl.reperti].filter(Boolean).join('\n\n'),
+      conclusioni: tpl.conclusioni || '',
+      indicazioni: tpl.indicazioni || '',
+    };
+  }
+  const defaults = activeModule?.regularDefaults || {};
+  return {
+    descrizione:
+      defaults.bladderNotes || 'Esame eseguito e risultato nei limiti della norma.',
+    conclusioni: defaults.conclusions || 'Esame nei limiti della norma.',
+    indicazioni: defaults.indications || 'Prosecuzione del follow-up programmato.',
+  };
+}
+
 /**
  * Fallback locale deterministico: garantisce un referto formale e coerente
  * anche se l'endpoint /api/gemini è offline o non ancora configurato.
  */
 export function buildClinicalFallbackReport(data, activeModule) {
   const defaults = activeModule?.regularDefaults || {};
+  const tpl = getModuleTemplate(activeModule);
   const isCystoscopy = activeModule?.id === 'cystoscopy';
 
   if (data.mode === 'regular') {
+    if (isCystoscopy && activeModule?.defaultReportTemplate) {
+      return {
+        descrizione: tpl.descrizione,
+        conclusioni: data.conclusions || tpl.conclusioni,
+        indicazioni:
+          data.indications ||
+          tpl.indicazioni ||
+          'Prosecuzione del follow-up programmato.',
+      };
+    }
+
     const descrizione = isCystoscopy
       ? `Esame condotto con strumento flessibile previa anestesia locale uretrale e profilassi secondo protocollo, in luce bianca (WLI) e Narrow Band Imaging (NBI). ` +
-        `Uretra: ${defaults.urethra} ` +
-        `Uretra prostatica: ${defaults.prostaticUrethra} ` +
-        `${defaults.bladderNotes} ` +
-        `${defaults.orificesNotes}`
-      : data.bladderNotes || defaults.bladderNotes || 'Esame eseguito e risultato nei limiti della norma.';
+        `Uretra: ${defaults.urethra || 'calibro e mucosa regolari, assenza di stenosi.'} ` +
+        `Uretra prostatica: ${defaults.prostaticUrethra || 'normoconformata, assenza di lesioni mucose.'} ` +
+        `${defaults.bladderNotes || ''} ` +
+        `${defaults.orificesNotes || ''}`.trim()
+      : data.bladderNotes || tpl.descrizione;
 
     return {
       descrizione,
-      conclusioni: data.conclusions || defaults.conclusions || 'Esame nei limiti della norma.',
-      indicazioni: data.indications || defaults.indications || 'Prosecuzione del follow-up programmato.',
+      conclusioni: data.conclusions || tpl.conclusioni,
+      indicazioni: data.indications || tpl.indicazioni,
     };
   }
 
   if (!isCystoscopy) {
     return {
-      descrizione: data.bladderNotes || 'Quadro clinico obiettivo caratterizzato da alterazioni come da note allegate.',
-      conclusioni: data.conclusions || 'Quadro meritevole di approfondimento specialistico.',
-      indicazioni: data.indications || 'Rivalutazione clinica ed eventuali accertamenti mirati.',
+      descrizione:
+        data.bladderNotes ||
+        'Quadro clinico obiettivo caratterizzato da alterazioni come da note allegate.',
+      conclusioni:
+        data.conclusions || 'Quadro meritevole di approfondimento specialistico.',
+      indicazioni:
+        data.indications ||
+        'Rivalutazione clinica ed eventuali accertamenti mirati.',
     };
   }
 
@@ -101,21 +138,62 @@ export function buildClinicalFallbackReport(data, activeModule) {
 }
 
 /**
- * Chiama il proxy /api/gemini passando le regole AI del modulo attivo.
+ * Chiama il proxy /api/gemini passando template, parametri obbligatori e regole AI stile XWAY.
  * In caso di errore di rete o risposta non valida, ripiega sul fallback clinico locale.
  */
 export async function refineReportWithAI(data, activeModule) {
-  const rules =
-    activeModule?.aiRules ||
-    'Linguaggio medico formale, massima sintesi, zero ridondanze, valore medico-legale impeccabile.';
-  const title = activeModule?.title || 'Referto Specialistico';
+  const title = activeModule?.label || activeModule?.title || 'Referto Specialistico';
+  const tpl = getModuleTemplate(activeModule);
+  const reqParams = Array.isArray(activeModule?.requiredParameters)
+    ? activeModule.requiredParameters
+    : [];
+  const promptRules = Array.isArray(activeModule?.promptRules)
+    ? [...activeModule.promptRules]
+    : activeModule?.aiRules
+    ? [activeModule.aiRules]
+    : [
+        'Linguaggio medico formale, massima sintesi, zero ridondanze, valore medico-legale impeccabile.',
+      ];
+
+  // Eventuali regole extra legate all'indicazione clinica selezionata
+  const activeIndicationKey = data?.indicationKey;
+  if (
+    activeIndicationKey &&
+    activeModule?.indications?.[activeIndicationKey]?.promptRules
+  ) {
+    promptRules.push(
+      ...activeModule.indications[activeIndicationKey].promptRules
+    );
+  }
+
+  const mappedLesions = (data?.lesions || []).map((l) => ({
+    ...l,
+    zoneLabel: getBladderZoneById(l.zoneId)?.label || l.zoneId,
+  }));
+
+  const mappedCisAreas = (data?.cisAreas || []).map((c) => ({
+    ...c,
+    zoneLabel: getBladderZoneById(c.zoneId)?.label || c.zoneId,
+  }));
+
+  const promptPayload = {
+    ...data,
+    lesions: mappedLesions,
+    cisAreas: mappedCisAreas,
+  };
 
   const prompt =
-    `Sei uno specialista senior. Redigi un "${title}" partendo esclusivamente dai dati forniti. ` +
-    `Regole di scrittura: ${rules} ` +
-    `Rispondi SOLO in JSON valido con questa struttura esatta: ` +
-    `{"descrizione":"...","conclusioni":"...","indicazioni":"..."}. ` +
-    `DATI: ${JSON.stringify(data)}`;
+    `Sei uno specialista senior. Revisiona e redigi un "${title}" partendo esclusivamente dai dati forniti.\n\n` +
+    `TEMPLATE DI RIFERIMENTO:\n` +
+    `- Descrizione: ${tpl.descrizione}\n` +
+    `- Conclusioni: ${tpl.conclusioni}\n` +
+    (reqParams.length
+      ? `\nPARAMETRI OBBLIGATORI DA VERIFICARE:\n- ${reqParams.join('\n- ')}\n`
+      : '') +
+    `\nREGOLE DI SCRITTURA:\n- ${promptRules.join('\n- ')}\n\n` +
+    `Rispondi SOLO in JSON valido (senza markdown né backtick) con questa struttura esatta:\n` +
+    `{"descrizione":"...","conclusioni":"...","indicazioni":"..."}\n\n` +
+    `DATI CLINICI:\n${JSON.stringify(promptPayload)}`;
 
   try {
     const res = await fetch('/api/gemini', {
@@ -130,7 +208,9 @@ export async function refineReportWithAI(data, activeModule) {
     if (!res.ok) throw new Error('Proxy AI non disponibile');
     const json = await res.json();
     const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+    const parsed = JSON.parse(
+      text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim()
+    );
 
     if (parsed?.descrizione) {
       return {
