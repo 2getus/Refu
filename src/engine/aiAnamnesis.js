@@ -1,7 +1,7 @@
 // src/engine/aiAnamnesis.js
-// Motore di anamnesi e pre-estrazione parametri UNIVERSALE per RefU (architettura XWAY).
-// Non cabla specialità nel motore: legge specialty, label, requiredParameters e promptRules
-// dal modulo attivo e lascia al prompt del modulo richiesto la valutazione finale in visita.
+// Doppia lettura anamnestica per RefU (architettura XWAY):
+// 1) Lettura Internista (universale, stile Harrison): chi abbiamo davanti, ZERO PI-RADS.
+// 2) Lettura Specialistica (condizionata al modulo attivo): cosa vuole da noi in base al contesto.
 
 function normalizeText(rawText = '') {
   return String(rawText || '').replace(/\s+/g, ' ').trim();
@@ -19,88 +19,36 @@ function getModuleMeta(activeModule) {
     ? activeModule.promptRules
     : [];
 
-  return { id, specialty, label, requiredParameters, promptRules };
-}
-
-function extractLocalHighlights(rawText = '', activeModule = null) {
-  const text = normalizeText(rawText);
-  if (!text) {
-    return {
-      alerts: [],
-      medications: [],
-      allergies: [],
-      exams: [],
-      history: [],
-    };
-  }
-
-  const meta = getModuleMeta(activeModule);
-  const isUro =
-    meta.specialty.includes('urolog') ||
-    /(urolog|cistoscopi|cystoscop|prostata|vescic|rene|renale|androlog)/.test(
-      `${meta.id} ${meta.label}`.toLowerCase()
+  const isUrology =
+    specialty.includes('urolog') ||
+    /(urolog|cistoscopi|cystoscop|prostata|vescic|rene|renale|androlog|biops)/.test(
+      `${id} ${label}`.toLowerCase()
     );
 
-  const alerts = [];
-  const medications = [];
+  return { id, specialty, label, requiredParameters, promptRules, isUrology };
+}
+
+function extractLocalInternist(text) {
   const allergies = [];
-  const exams = [];
-  const history = [];
+  const allergyMatch = text.match(/allergi[ae]\s*(?:a|ad|:)?\s*([^.;\n]{3,80})/i);
+  if (allergyMatch) allergies.push(allergyMatch[1].trim());
 
-  // Date ed esami/valori numerici chiave (es. PSA, creatinina, eGFR, Hb, referti)
-  const dateMatches = text.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g);
-  const labMatches = text.match(
-    /(?:psa(?:\s+totale)?|egfr|creatinin[ae]|\bhb\b|emoglobina|urinocoltura|citologi[ae]|pi-?rads|li-?rads|rpm|residuo)[^.;\n]{0,70}/gi
-  );
-  if (labMatches) {
-    exams.push(...labMatches.map((m) => m.trim()));
-  }
-  if (dateMatches && exams.length === 0) {
-    alerts.push(`Date documentali rilevate: ${[...new Set(dateMatches)].join(', ')}`);
-  }
-
-  // Farmaci ad alto impatto procedurale/clinico
+  const meds = [];
   if (
     /(warfarin|coumadin|sintrom|nao|doac|apixaban|eliquis|rivaroxaban|xarelto|edoxaban|lixiana|dabigatran|pradaxa)/i.test(
       text
     )
   ) {
-    medications.push('Anticoagulanti (verificare gestione peri-procedurale)');
-    alerts.push('Terapia anticoagulante in atto');
+    meds.push('anticoagulanti');
   }
   if (
     /(cardioaspirina|aspirina|asa\b|clopidogrel|plavix|ticagrelor|brilique|antiaggregant)/i.test(
       text
     )
   ) {
-    medications.push('Antiaggreganti');
-  }
-  if (
-    isUro &&
-    /(tamsulosina|omnic|alfuzosina|xatral|silodosina|urorec|dutasteride|finasteride)/i.test(
-      text
-    )
-  ) {
-    medications.push('Terapia urologica/LUTS in atto');
+    meds.push('antiaggreganti');
   }
 
-  // Allergie
-  const allergyMatch = text.match(/allergi[ae]\s*(?:a|ad|:)?\s*([^.;\n]{3,80})/i);
-  if (allergyMatch) {
-    const val = allergyMatch[1].trim();
-    allergies.push(val);
-    alerts.push(`Allergie note: ${val}`);
-  }
-
-  // Precedenti interventi / biopsie / oncologia
-  const procMatches = text.match(
-    /(?:biopsi[ae]|turb[t]?|turp|prostatectomi[ae]|nefrectomi[ae]|intervent[oi]|resezion[ei]|ricover[oi]|bcg|instillazion[ie]|carcinoma|neoplasi[ae]|pta|pt[1-4]|cis\b)[^.;\n]{0,80}/gi
-  );
-  if (procMatches) {
-    history.push(...procMatches.map((m) => m.trim()));
-  }
-
-  // Comorbidità / fattori di rischio
   const risks = [];
   if (/ex[\s-]?fumator[ie]/i.test(text)) risks.push('ex-fumatore');
   else if (/fumator[ie]|tabagism/i.test(text)) risks.push('fumatore');
@@ -110,90 +58,83 @@ function extractLocalHighlights(rawText = '', activeModule = null) {
   if (/fibrillazione\s+atriale|\bfa\b|cardiopati/i.test(text)) {
     risks.push('cardiopatia/FA');
   }
-  if (risks.length) {
-    alerts.push(`Fattori di rischio/comorbidità: ${risks.join(', ')}`);
-  }
+  if (/bpco|asma/i.test(text)) risks.push('pneumopatia');
+
+  const surgeries =
+    text.match(
+      /(?:intervent[oi]|ricover[oi]|chirurgi[ae]|resezion[ei]|prostatectomi[ae]|nefrectomi[ae]|turb[t]?|turp)[^.;\n]{0,70}/gi
+    ) || [];
 
   return {
-    alerts: [...new Set(alerts)],
-    medications: [...new Set(medications)],
-    allergies: [...new Set(allergies)],
-    exams: [...new Set(exams)],
-    history: [...new Set(history)],
+    profile: risks.length ? risks.join(', ') : 'non specificato nei documenti',
+    medications: meds.length ? meds.join(', ') : 'verificare terapia in atto',
+    allergies: allergies.length ? allergies.join(', ') : 'non segnalate',
+    history: [...new Set(surgeries.map((s) => s.trim()))],
   };
 }
 
-function localExtractAnamnesis(rawText = '', activeModule = null) {
-  const text = normalizeText(rawText);
-  if (!text) return '';
-
-  const { alerts, medications, allergies, exams, history } =
-    extractLocalHighlights(text, activeModule);
-  const lines = [];
-
-  if (alerts.length) {
-    lines.push(`• Parametri / Alert da tenere presenti: ${alerts.join('; ')}.`);
-  }
-  if (history.length) {
-    lines.push(`• Storia / Precedenti rilevanti: ${history.join('; ')}.`);
-  }
-  if (medications.length) {
-    lines.push(`• Terapie chiave: ${medications.join('; ')}.`);
-  }
-  if (allergies.length) {
-    lines.push(`• Allergie: ${allergies.join('; ')}.`);
-  }
-  if (exams.length) {
-    lines.push(`• Esami / Valori in atti: ${exams.join('; ')}.`);
+function extractLocalSpecialtyBrief(text, meta) {
+  if (!meta.isUrology) {
+    return {
+      focus: `Inquadramento generale per ${meta.label}`,
+      alerts: [],
+      exams: [],
+    };
   }
 
-  if (!lines.length) return text;
-  return `${lines.join('\n')}\n\nEstratto documentale: ${text}`;
+  const exams =
+    text.match(
+      /(?:psa(?:\s+totale)?|psad|pi-?rads|urinocoltura|citologi[ae]|rpm|residuo)[^.;\n]{0,75}/gi
+    ) || [];
+  const history =
+    text.match(
+      /(?:biopsi[ae]|turb[t]?|bcg|instillazion[ie]|pta|pt[1-4]|cis\b|isup|gleason)[^.;\n]{0,75}/gi
+    ) || [];
+
+  return {
+    focus: 'Lettura urologica (EAU / quesito in visita)',
+    alerts: [...new Set(history.map((h) => h.trim()))],
+    exams: [...new Set(exams.map((e) => e.trim()))],
+  };
+}
+
+async function callGeminiJson(prompt) {
+  const res = await fetch('/api/gemini', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+    }),
+  });
+  if (!res.ok) throw new Error('Proxy AI non disponibile');
+  const json = await res.json();
+  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  return JSON.parse(text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
 }
 
 /**
- * Estrazione strutturata dei parametri/alert pre-visita per qualunque modulo RefU.
+ * Lettura 1 — Internista (universale, stile Harrison): chi abbiamo davanti.
+ * Esclude volutamente PI-RADS e logiche d'organo specialistiche.
  */
-export async function extractClinicalParameters(rawText = '', activeModule = null) {
-  const cleanText = String(rawText || '').trim();
-  const fallback = extractLocalHighlights(cleanText, activeModule);
-  if (!cleanText) return fallback;
+export async function buildInternistAnamnesis(rawText = '') {
+  const clean = normalizeText(rawText);
+  const fallback = extractLocalInternist(clean);
+  if (!clean) return fallback;
 
-  const meta = getModuleMeta(activeModule);
   const prompt =
-    `Sei un assistente clinico specialistico. Estrai SOLO dai documenti allegati i parametri e gli alert da tenere presenti durante "${meta.label}". ` +
-    `Non inventare dati né formulare diagnosi o esami obiettivi non presenti.\n` +
-    (meta.requiredParameters.length
-      ? `Parametri attesi dal modulo: ${meta.requiredParameters.join(' | ')}\n`
-      : '') +
-    `Rispondi SOLO in JSON valido: ` +
-    `{"alerts":[],"medications":[],"allergies":[],"exams":[],"history":[]}\n\n` +
-    `DOCUMENTI:\n${cleanText.slice(0, 12000)}`;
+    'Sei un internista (impostazione stile Harrison). Rispondi SOLO a: chi abbiamo davanti? ' +
+    'Estrai comorbidità, chirurgia pregressa, allergie, familiarità, terapie d’organo (anticoagulanti/antiaggreganti) e fattori di rischio. ' +
+    'NON includere PI-RADS né valutazioni specialistiche d’organo. ' +
+    'Rispondi SOLO in JSON valido: {"profile":"","medications":"","allergies":"","history":[]}\n\n' +
+    `DOCUMENTI:\n${clean.slice(0, 12000)}`;
 
   try {
-    const res = await fetch('/api/gemini', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-      }),
-    });
-    if (!res.ok) return fallback;
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(
-      text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim()
-    );
+    const parsed = await callGeminiJson(prompt);
     return {
-      alerts: Array.isArray(parsed.alerts) ? parsed.alerts : fallback.alerts,
-      medications: Array.isArray(parsed.medications)
-        ? parsed.medications
-        : fallback.medications,
-      allergies: Array.isArray(parsed.allergies)
-        ? parsed.allergies
-        : fallback.allergies,
-      exams: Array.isArray(parsed.exams) ? parsed.exams : fallback.exams,
+      profile: String(parsed.profile || fallback.profile).trim(),
+      medications: String(parsed.medications || fallback.medications).trim(),
+      allergies: String(parsed.allergies || fallback.allergies).trim(),
       history: Array.isArray(parsed.history) ? parsed.history : fallback.history,
     };
   } catch {
@@ -202,42 +143,89 @@ export async function extractClinicalParameters(rawText = '', activeModule = nul
 }
 
 /**
- * Sintesi anamnestica universale per qualunque modulo RefU.
- * La valutazione finale del referto resta in carico al prompt del modulo (es. Visita).
+ * Lettura 2 — Specialistica (condizionata al modulo attivo): cosa vuole da noi.
  */
-export async function summarizeAnamnesisWithAI(rawText = '', activeModule = null) {
-  const cleanText = String(rawText || '').trim();
-  if (!cleanText) return '';
-
+export async function buildSpecialtyBrief(rawText = '', activeModule = null) {
+  const clean = normalizeText(rawText);
   const meta = getModuleMeta(activeModule);
-  const rulesBlock = meta.promptRules.length
-    ? `\nRegole del modulo (rispetta il perimetro, senza refertare l'esame obiettivo): - ${meta.promptRules.join('\n- ')}`
-    : '';
-  const reqBlock = meta.requiredParameters.length
-    ? `\nParametri da evidenziare se presenti nei file: - ${meta.requiredParameters.join('\n- ')}`
-    : '';
+  const fallback = extractLocalSpecialtyBrief(clean, meta);
+  if (!clean) return fallback;
+
+  const domainRule = meta.isUrology
+    ? 'Ambito urologico (linee guida EAU): evidenzia PSA/trend/PSAD, pregresse biopsie/TURB/instillazioni, rischio NMIBC/PCa e l’eventuale PI-RADS già presente nei file (senza riclassificare imaging).'
+    : `Ambito "${meta.label}": evidenzia solo quesito, precedenti e parametri pertinenti al modulo senza inventare nulla.`;
 
   const prompt =
-    `Estrai dai seguenti documenti clinici precedenti una sintesi anamnestica e un elenco di parametri/alert da tenere presenti per "${meta.label}". ` +
-    `NON inventare dati, NON inserire esame obiettivo o conclusioni della visita odierna, niente markdown decorativo o commenti meta.` +
-    `${reqBlock}${rulesBlock}\n\n` +
-    `DOCUMENTI:\n${cleanText.slice(0, 12000)}`;
+    `Sei uno specialista per "${meta.label}". Rispondi SOLO a: cosa vuole da noi questa persona in visita? ` +
+    `${domainRule} ` +
+    (meta.requiredParameters.length
+      ? `Parametri del modulo: ${meta.requiredParameters.join(' | ')}. `
+      : '') +
+    'Rispondi SOLO in JSON valido: {"focus":"","alerts":[],"exams":[]}\n\n' +
+    `DOCUMENTI:\n${clean.slice(0, 12000)}`;
 
   try {
-    const res = await fetch('/api/gemini', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 700 },
-      }),
-    });
-
-    if (!res.ok) return localExtractAnamnesis(cleanText, activeModule);
-    const json = await res.json();
-    const out = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return out || localExtractAnamnesis(cleanText, activeModule);
+    const parsed = await callGeminiJson(prompt);
+    return {
+      focus: String(parsed.focus || fallback.focus).trim(),
+      alerts: Array.isArray(parsed.alerts) ? parsed.alerts : fallback.alerts,
+      exams: Array.isArray(parsed.exams) ? parsed.exams : fallback.exams,
+    };
   } catch {
-    return localExtractAnamnesis(cleanText, activeModule);
+    return fallback;
   }
+}
+
+export async function extractClinicalParameters(rawText = '', activeModule = null) {
+  const meta = getModuleMeta(activeModule);
+  const [internist, specialty] = await Promise.all([
+    buildInternistAnamnesis(rawText),
+    buildSpecialtyBrief(rawText, activeModule),
+  ]);
+
+  const alerts = [
+    ...(internist.medications && internist.medications !== 'verificare terapia in atto'
+      ? [`Terapie: ${internist.medications}`]
+      : []),
+    ...(internist.allergies && internist.allergies !== 'non segnalate'
+      ? [`Allergie: ${internist.allergies}`]
+      : []),
+    ...(meta.isUrology ? specialty.alerts : []),
+  ];
+
+  return {
+    alerts: [...new Set(alerts)],
+    medications: internist.medications ? [internist.medications] : [],
+    allergies: internist.allergies ? [internist.allergies] : [],
+    exams: specialty.exams,
+    history: [...new Set([...internist.history, ...specialty.alerts])],
+  };
+}
+
+export async function summarizeAnamnesisWithAI(rawText = '', activeModule = null) {
+  const clean = normalizeText(rawText);
+  if (!clean) return '';
+
+  const meta = getModuleMeta(activeModule);
+  const [internist, specialty] = await Promise.all([
+    buildInternistAnamnesis(clean),
+    buildSpecialtyBrief(clean, activeModule),
+  ]);
+
+  const lines = [
+    `[Internista — Chi abbiamo davanti] Profilo: ${internist.profile} | Terapie: ${internist.medications} | Allergie: ${internist.allergies}`,
+  ];
+  if (internist.history.length) {
+    lines.push(`Precedenti generali: ${internist.history.join('; ')}`);
+  }
+
+  lines.push(`[${meta.label} — Cosa vuole da noi] ${specialty.focus}`);
+  if (specialty.exams.length) {
+    lines.push(`Esami/valori in atti: ${specialty.exams.join('; ')}`);
+  }
+  if (specialty.alerts.length) {
+    lines.push(`Parametri/alert: ${specialty.alerts.join('; ')}`);
+  }
+
+  return lines.join('\n');
 }
