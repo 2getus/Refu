@@ -1,7 +1,10 @@
 import React, { useState, useRef } from 'react';
 import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist';
-import { summarizeAnamnesisWithAI } from '../engine/aiAnamnesis';
+import {
+  summarizeAnamnesisWithAI,
+  extractClinicalParameters,
+} from '../engine/aiAnamnesis';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
@@ -29,6 +32,7 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
   const [loadingFile, setLoadingFile] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
+  const [alertsPreview, setAlertsPreview] = useState([]);
   const fileInputRef = useRef(null);
 
   const handleFileChange = async (e) => {
@@ -60,7 +64,10 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
       if (!extracted) {
         setError('Nessun testo leggibile trovato nel documento.');
       } else {
-        setRawText((prev) => (prev ? `${prev}\n\n${extracted}` : extracted));
+        const combined = rawText ? `${rawText}\n\n${extracted}` : extracted;
+        setRawText(combined);
+        const params = await extractClinicalParameters(combined, activeModule);
+        setAlertsPreview(params?.alerts || []);
       }
     } catch {
       setError('Errore durante la lettura del file. Riprova o incolla il testo manualmente.');
@@ -75,7 +82,11 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
     setError('');
     setProcessing(true);
     try {
-      const summary = await summarizeAnamnesisWithAI(rawText.trim(), activeModule);
+      const [summary, params] = await Promise.all([
+        summarizeAnamnesisWithAI(rawText.trim(), activeModule),
+        extractClinicalParameters(rawText.trim(), activeModule),
+      ]);
+      setAlertsPreview(params?.alerts || []);
       if (summary) {
         onApplyText('anamnesis', summary);
         setIsOpen(false);
@@ -113,7 +124,7 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
         <div>
           <div className="rf-section-title">Importazione documenti clinici</div>
           <div className="rf-section-sub">
-            Carica un file .pdf, .docx o .txt oppure incolla testo libero per estrarre l’anamnesi.
+            Carica un file .pdf, .docx o .txt oppure incolla testo libero per estrarre anamnesi e parametri da tenere presenti.
           </div>
         </div>
         <button
@@ -155,12 +166,35 @@ export function ClinicalTextImporter({ onApplyText, activeModule }) {
               setRawText('');
               setFileName('');
               setError('');
+              setAlertsPreview([]);
             }}
           >
             Svuota
           </button>
         )}
       </div>
+
+      {alertsPreview.length > 0 && (
+        <div
+          style={{
+            padding: '8px 12px',
+            borderRadius: 8,
+            border: '1px solid var(--border-subtle)',
+            background: 'var(--surface-elevated, rgba(255,255,255,0.03))',
+            marginBottom: 10,
+            fontSize: 12,
+          }}
+        >
+          <strong style={{ display: 'block', marginBottom: 4 }}>
+            Parametri / alert rilevati dai documenti:
+          </strong>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {alertsPreview.map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {error && (
         <div
