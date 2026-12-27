@@ -1,6 +1,26 @@
 // src/templates/index.js
 // Registro centrale dei template clinici e delle logiche di prompt di RefU (architettura XWAY).
-// Ogni sotto-patologia vive in un file dedicato dentro src/templates/<specialita>/<macroArea>/.
+// Importa e registra tutti i 15 template dedicati di Urologia (EAU 2026).
+
+import './urology/ipb/visit_ipb';
+import './urology/ipb/visit_prostatite_ivu_m';
+import './urology/ipb/visit_stenosi_uretrale';
+
+import './urology/calcolosi/visit_colica_renale';
+import './urology/calcolosi/visit_calcolosi_renale';
+import './urology/calcolosi/visit_litiasi_vescicale';
+
+import './urology/oncologia/visit_onco_prostata';
+import './urology/oncologia/visit_onco_vescica';
+import './urology/oncologia/visit_onco_rene';
+import './urology/oncologia/visit_onco_testicolo';
+
+import './urology/incontinenza/visit_incontinenza_f';
+import './urology/incontinenza/visit_cistite_ivu_f';
+import './urology/incontinenza/visit_incontinenza_m';
+
+import './urology/andrologia/visit_andro_de';
+import './urology/andrologia/visit_andro_ep';
 
 const REGISTRY = {};
 
