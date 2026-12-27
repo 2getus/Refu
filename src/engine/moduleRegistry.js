@@ -1,35 +1,47 @@
 // src/engine/moduleRegistry.js
-// Registro universale dei moduli clinici di RefU (tutte le specialità tranne la radiologia, gestita da XWAY).
-// Per aggiungere un nuovo esame o specialità in futuro:
-// 1. Crea il file in src/modules/<nome>.js seguendo lo standard XWAY
-//    (defaultReportTemplate, requiredParameters, promptRules, indications opzionali).
-// 2. Importalo qui e aggiungilo a REF_U_MODULES.
+// Registro universale dei moduli clinici di RefU (architettura XWAY).
 
 import { cystoscopyModule } from '../modules/cystoscopy';
 import { urologyVisitModule } from '../modules/urologyVisit';
 import { prostateBiopsyModule } from '../modules/prostateBiopsy';
+import {
+  getAllTemplates,
+  getTemplateById,
+  resolveTemplatePromptRules,
+} from '../templates/index';
 
-/**
- * Elenco specialità supportate (pronto per crescere).
- */
 export const REF_U_SPECIALTIES = {
   urology: {
     id: 'urology',
     label: 'Urologia',
     icon: '🩺',
   },
-  // Esempi pronti per future espansioni:
-  // cardiology: { id: 'cardiology', label: 'Cardiologia', icon: '❤️' },
-  // gastroenterology: { id: 'gastroenterology', label: 'Gastroenterologia / Endoscopia', icon: '🔬' },
-  // gynecology: { id: 'gynecology', label: 'Ginecologia', icon: '♀️' },
-  // pneumology: { id: 'pneumology', label: 'Pneumologia', icon: '🫁' },
-  // dermatology: { id: 'dermatology', label: 'Dermatologia', icon: '🩹' },
 };
 
-/**
- * Registro piatto di tutti i moduli attivi (retrocompatibile con Object.values(REF_U_MODULES)).
- * I metadati di specialità, icona e pannello interattivo guidano l'interfaccia universale.
- */
+function buildVisitSubModules() {
+  const map = {};
+  for (const tpl of getAllTemplates('urology')) {
+    map[tpl.id] = {
+      ...tpl,
+      id: tpl.id,
+      parentModuleId: tpl.parentModuleId || 'urology_visit',
+      specialty: tpl.specialty || 'urology',
+      macroGroup: tpl.macroGroup,
+      iconId: tpl.iconId,
+      label: tpl.label,
+      shortLabel: tpl.shortLabel,
+      icon: '📖',
+      badge: tpl.badge || 'Ambulatorio',
+      interactivePanel: null,
+      promptRules: resolveTemplatePromptRules(
+        tpl.id,
+        urologyVisitModule.promptRules || []
+      ),
+    };
+  }
+  return map;
+}
+
 export const REF_U_MODULES = {
   cystoscopy: {
     ...cystoscopyModule,
@@ -61,21 +73,21 @@ export const REF_U_MODULES = {
     keywords: ['biops', 'fusion', 'prostat'],
     interactivePanel: 'prostate_biopsy',
   },
+
+  // Tutti i 15 sottomoduli dedicati di Visita Urologica (src/templates/urology/)
+  ...buildVisitSubModules(),
 };
 
-/**
- * Restituisce tutti i moduli raggruppati per specialità.
- */
 export function getModulesBySpecialty(specialtyId) {
   return Object.values(REF_U_MODULES).filter(
     (m) => !specialtyId || m.specialty === specialtyId
   );
 }
 
-/**
- * Risolve automaticamente il modulo corretto dai parametri provenienti da Upoint
- * (?module=..., ?clinic=..., ?room=...).
- */
+export function getVisitTemplateModule(templateId) {
+  return REF_U_MODULES[templateId] || getTemplateById(templateId) || null;
+}
+
 export function resolveModuleFromUpoint({ moduleId = '', clinicName = '', roomName = '' } = {}) {
   const exact = String(moduleId || '').trim().toLowerCase();
   if (exact && REF_U_MODULES[exact]) {
