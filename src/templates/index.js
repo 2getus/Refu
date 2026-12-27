@@ -22,14 +22,26 @@ import './urology/incontinenza/visit_incontinenza_m';
 import './urology/andrologia/visit_andro_de';
 import './urology/andrologia/visit_andro_ep';
 
-const REGISTRY = {};
+/**
+ * Funzione hoisted (immune da Temporal Dead Zone negli import circolari ESM).
+ */
+function getRegistry() {
+  if (typeof globalThis !== 'undefined') {
+    if (!globalThis.__REFU_TEMPLATE_REGISTRY__) {
+      globalThis.__REFU_TEMPLATE_REGISTRY__ = {};
+    }
+    return globalThis.__REFU_TEMPLATE_REGISTRY__;
+  }
+  return {};
+}
 
 /**
  * Registra un template nel catalogo di RefU.
  */
 export function registerTemplate(templateObj) {
   if (!templateObj || !templateObj.id) return;
-  REGISTRY[templateObj.id] = templateObj;
+  const reg = getRegistry();
+  reg[templateObj.id] = templateObj;
 }
 
 /**
@@ -37,14 +49,15 @@ export function registerTemplate(templateObj) {
  */
 export function getTemplateById(templateId) {
   if (!templateId) return null;
-  return REGISTRY[templateId] || null;
+  const reg = getRegistry();
+  return reg[templateId] || null;
 }
 
 /**
  * Restituisce tutti i template registrati (opzionalmente filtrati per specialità).
  */
 export function getAllTemplates(specialty = '') {
-  const all = Object.values(REGISTRY);
+  const all = Object.values(getRegistry());
   if (!specialty) return all;
   const key = String(specialty).toLowerCase();
   return all.filter((tpl) => String(tpl.specialty || '').toLowerCase() === key);
