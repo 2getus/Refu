@@ -11,11 +11,20 @@ import {
   REF_U_MODULES,
   resolveModuleFromUpoint,
 } from './engine/moduleRegistry';
+import { getTemplatesByMacroGroup } from './templates/index';
 import {
   refineReportWithAI,
   buildClinicalFallbackReport,
 } from './engine/aiRefine';
 import { printRefuReportA4 } from './engine/printRefuA4';
+
+const VISIT_MACRO_GROUPS = [
+  { id: 'ipb', iconId: 'ipb', label: 'IPB / LUTS / Prostatite / Stenosi' },
+  { id: 'calcolosi', iconId: 'calcolosi', label: 'Calcolosi urinaria' },
+  { id: 'oncologia', iconId: 'oncologia', label: 'Oncologia urologica' },
+  { id: 'incontinenza', iconId: 'incontinenza', label: 'Incontinenza / IVU' },
+  { id: 'andrologia', iconId: 'andrologia', label: 'Andrologia' },
+];
 
 function readUpointParams() {
   if (typeof window === 'undefined') {
@@ -104,6 +113,9 @@ export default function App() {
   }, [theme]);
 
   const [activeModuleId, setActiveModuleId] = useState(initialModule.id);
+  const [activeVisitMacro, setActiveVisitMacro] = useState(
+    initialModule.macroGroup || 'ipb'
+  );
   const [pendingVisitNotice, setPendingVisitNotice] = useState('');
 
   const activeModule =
@@ -111,19 +123,20 @@ export default function App() {
     REF_U_MODULES.urology_visit ||
     REF_U_MODULES.cystoscopy;
 
-  // Moduli visibili nella topbar (esclude i sottomoduli di visita che hanno parentModuleId)
+  // Moduli visibili nella topbar (esclude i 15 sottomoduli di visita che hanno parentModuleId)
   const topLevelModules = useMemo(
     () => Object.values(REF_U_MODULES).filter((m) => !m.parentModuleId),
     []
   );
 
-  const visitHub = REF_U_MODULES.urology_visit;
   const isInVisitArea =
     activeModule.id === 'urology_visit' ||
     activeModule.parentModuleId === 'urology_visit';
-  const visitSelectorItems = isInVisitArea
-    ? visitHub?.visitSelectorItems || []
-    : [];
+
+  const currentMacroTemplates = useMemo(
+    () => (isInVisitArea ? getTemplatesByMacroGroup(activeVisitMacro, 'urology') : []),
+    [isInVisitArea, activeVisitMacro]
+  );
 
   const panelType = activeModule.interactivePanel || null;
   const hasBladderPanel = panelType === 'bladder_map';
@@ -156,6 +169,13 @@ export default function App() {
 
   const [refined, setRefined] = useState(null);
   const [processingReport, setProcessingReport] = useState(false);
+
+  // Sincronizza la macro-area se activeModule cambia (es. da Upoint o da bozza salvata)
+  useEffect(() => {
+    if (activeModule?.macroGroup) {
+      setActiveVisitMacro(activeModule.macroGroup);
+    }
+  }, [activeModule]);
 
   useEffect(() => {
     if (!initialParams.followupDate) return;
@@ -234,13 +254,26 @@ export default function App() {
     setRefined(null);
   }, [activeModuleId]);
 
-  const handleSelectVisitCategory = (item) => {
-    if (REF_U_MODULES[item.id]) {
+  const handleSelectVisitMacro = (macro) => {
+    setActiveVisitMacro(macro.id);
+    const list = getTemplatesByMacroGroup(macro.id, 'urology');
+    if (list.length > 0) {
       setPendingVisitNotice('');
-      setActiveModuleId(item.id);
+      setActiveModuleId(list[0].id);
     } else {
       setPendingVisitNotice(
-        `Template dedicato "${item.label}" (${item.id}) non ancora creato/registrato in moduleRegistry.js.`
+        `Nessun template registrato per la macro-area "${macro.label}".`
+      );
+    }
+  };
+
+  const handleSelectVisitTemplate = (tpl) => {
+    if (REF_U_MODULES[tpl.id]) {
+      setPendingVisitNotice('');
+      setActiveModuleId(tpl.id);
+    } else {
+      setPendingVisitNotice(
+        `Template "${tpl.label}" (${tpl.id}) non registrato in moduleRegistry.js.`
       );
     }
   };
@@ -338,6 +371,13 @@ export default function App() {
     setRefined(null);
   };
 
+  const applyRefinedToEditor = () => {
+    if (!refined) return;
+    if (refined.descrizione) setBladderNotes(refined.descrizione);
+    if (refined.conclusioni !== undefined) setConclusions(refined.conclusioni);
+    if (refined.indicazioni !== undefined) setIndications(refined.indicazioni);
+  };
+
   const addLesion = () => {
     setLesions((prev) => [
       ...prev,
@@ -374,6 +414,7 @@ export default function App() {
   };
 
   const buildPayload = () => ({
+    templateId: activeModule.id,
     mode: hasBladderPanel ? mode : 'custom',
     anamnesis,
     urethra: hasBladderPanel ? urethra : '',
@@ -613,41 +654,48 @@ export default function App() {
       </section>
 
       <section className="rf-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {visitSelectorItems.length > 0 && (
+        {isInVisitArea && (
           <div style={{ width: '100%' }}>
             <label className="rf-label rf-label-inline">
-              <span>Tipo di visita</span>
+              <span>Area clinica e Template visita (EAU 2026)</span>
               {activeModule.parentModuleId === 'urology_visit' && (
                 <span className="rf-active-area-pill">
                   <VisitAreaIcon
-                    iconId={activeModule.iconId || 'ipb'}
+                    iconId={activeModule.iconId || activeVisitMacro}
                     size={14}
                     active
                   />
                   <span>{activeModule.shortLabel || activeModule.label}</span>
+                  {activeModule.badge && (
+                    <span style={{ opacity: 0.75, fontSize: 10.5 }}>
+                      · {activeModule.badge}
+                    </span>
+                  )}
                 </span>
               )}
             </label>
+
+            {/* LIVELLO 1: 5 ICONE MACRO-AREA */}
             <div
               role="group"
-              aria-label="Seleziona tipo di visita"
+              aria-label="Seleziona macro-area visita"
               className="rf-macro-bar"
             >
-              {visitSelectorItems.map((item) => {
-                const isSelected = activeModuleId === item.id;
+              {VISIT_MACRO_GROUPS.map((macro) => {
+                const isSelected = activeVisitMacro === macro.id;
                 return (
                   <button
-                    key={item.id}
+                    key={macro.id}
                     type="button"
                     aria-pressed={isSelected}
-                    aria-label={item.label}
-                    data-tooltip={item.label}
-                    title={item.label}
+                    aria-label={macro.label}
+                    data-tooltip={macro.label}
+                    title={macro.label}
                     className={`rf-btn rf-icon-only-btn ${isSelected ? 'active' : 'ghost'}`}
-                    onClick={() => handleSelectVisitCategory(item)}
+                    onClick={() => handleSelectVisitMacro(macro)}
                   >
                     <VisitAreaIcon
-                      iconId={item.iconId}
+                      iconId={macro.iconId}
                       size={20}
                       active={isSelected}
                     />
@@ -655,6 +703,40 @@ export default function App() {
                 );
               })}
             </div>
+
+            {/* LIVELLO 2: PILLOLE DEI TEMPLATE DEDICATI PER LA MACRO-AREA ATTIVA */}
+            {currentMacroTemplates.length > 0 && (
+              <div
+                role="group"
+                aria-label="Seleziona template specifico"
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                  marginTop: 10,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--border-subtle)',
+                }}
+              >
+                {currentMacroTemplates.map((tpl) => {
+                  const isTplActive = activeModuleId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      aria-pressed={isTplActive}
+                      className={`rf-btn ${isTplActive ? 'active' : 'ghost'}`}
+                      style={{ padding: '5px 11px', fontSize: 12 }}
+                      onClick={() => handleSelectVisitTemplate(tpl)}
+                      title={`${tpl.label}${tpl.badge ? ` (${tpl.badge})` : ''}`}
+                    >
+                      <span>{tpl.shortLabel || tpl.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {pendingVisitNotice && (
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--accent-gold)' }}>
                 {pendingVisitNotice}
@@ -720,7 +802,7 @@ export default function App() {
             </button>
           </div>
           <textarea
-            rows={3}
+            rows={hasBladderPanel ? 3 : 6}
             className="rf-textarea"
             value={bladderNotes}
             onChange={(e) => setBladderNotes(e.target.value)}
@@ -951,16 +1033,70 @@ export default function App() {
 
       {refined && (
         <section className="rf-card rf-preview-box">
-          <div className="rf-label" style={{ marginBottom: 6 }}>
-            Anteprima referto
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 8,
+            }}
+          >
+            <div className="rf-label" style={{ margin: 0 }}>
+              Anteprima referto {refined.usedFallback ? '(fallback locale)' : '(AI EAU 2026)'}
+            </div>
+            <button
+              type="button"
+              className="rf-btn ghost"
+              style={{ padding: '4px 10px', fontSize: 11.5 }}
+              onClick={applyRefinedToEditor}
+            >
+              Applica ai campi
+            </button>
           </div>
-          <p style={{ margin: '0 0 8px', fontSize: 13.5, lineHeight: 1.55 }}>
+
+          {Array.isArray(refined.missingData) && refined.missingData.length > 0 && (
+            <div
+              style={{
+                marginBottom: 10,
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: '1px solid var(--accent-gold)',
+                fontSize: 12,
+                color: 'var(--accent-gold)',
+              }}
+            >
+              <strong>Dati consigliati mancanti negli appunti:</strong>{' '}
+              {refined.missingData.join(' · ')}
+            </div>
+          )}
+
+          <p
+            style={{
+              margin: '0 0 8px',
+              fontSize: 13.5,
+              lineHeight: 1.55,
+              whiteSpace: 'pre-wrap',
+            }}
+          >
             {refined.descrizione}
           </p>
-          <p style={{ margin: '0 0 4px', fontSize: 13.5 }}>
+          <p
+            style={{
+              margin: '0 0 6px',
+              fontSize: 13.5,
+              whiteSpace: 'pre-wrap',
+            }}
+          >
             <strong>Conclusioni:</strong> {refined.conclusioni}
           </p>
-          <p style={{ margin: 0, fontSize: 13.5 }}>
+          <p
+            style={{
+              margin: 0,
+              fontSize: 13.5,
+              whiteSpace: 'pre-wrap',
+            }}
+          >
             <strong>Indicazioni:</strong> {refined.indicazioni}
           </p>
         </section>
