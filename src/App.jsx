@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { RefuLogo } from './components/RefuLogo';
 import { ClinicalTextImporter } from './components/ClinicalTextImporter';
 import { ProstateBiopsyPanel } from './components/ProstateBiopsyPanel';
+import { VisitAreaIcon } from './components/VisitAreaIcon';
 import {
   BladderMapSvg,
   getBladderZoneById,
@@ -15,31 +16,6 @@ import {
   buildClinicalFallbackReport,
 } from './engine/aiRefine';
 import { printRefuReportA4 } from './engine/printRefuA4';
-
-function resolveIndicationKeyForMacro(macroId, contextText = '', moduleObj = null) {
-  const groups = moduleObj?.macroGroups || {};
-  const group = groups[macroId];
-  if (!group) return '';
-
-  const text = String(contextText || '').toLowerCase();
-
-  if (macroId === 'oncologia') {
-    if (/testicol|didim|scrot|afp|bhcg|hcg|ldh/.test(text)) {
-      return 'neoformazione_testicolare';
-    }
-    if (/vescic|turb|cis\b|nmibc|mibc|citologi/.test(text)) {
-      return 'neoformazione_vescicale';
-    }
-    if (/ren[ei]|rene|bosniak|massa\s+renal|neoformazione\s+renal/.test(text)) {
-      return 'neoformazione_renale';
-    }
-    if (/psa|psad|pi-?rads|biopsia\s+prostatic|gleason|isup/.test(text)) {
-      return 'psa_followup';
-    }
-  }
-
-  return group.defaultIndicationKey || group.subKeys?.[0] || '';
-}
 
 function readUpointParams() {
   if (typeof window === 'undefined') {
@@ -128,11 +104,32 @@ export default function App() {
   }, [theme]);
 
   const [activeModuleId, setActiveModuleId] = useState(initialModule.id);
-  const activeModule = REF_U_MODULES[activeModuleId] || REF_U_MODULES.cystoscopy;
+  const [pendingVisitNotice, setPendingVisitNotice] = useState('');
+
+  const activeModule =
+    REF_U_MODULES[activeModuleId] ||
+    REF_U_MODULES.urology_visit ||
+    REF_U_MODULES.cystoscopy;
+
+  // Moduli visibili nella topbar (esclude i sottomoduli di visita che hanno parentModuleId)
+  const topLevelModules = useMemo(
+    () => Object.values(REF_U_MODULES).filter((m) => !m.parentModuleId),
+    []
+  );
+
+  const visitHub = REF_U_MODULES.urology_visit;
+  const isInVisitArea =
+    activeModule.id === 'urology_visit' ||
+    activeModule.parentModuleId === 'urology_visit';
+  const visitSelectorItems = isInVisitArea
+    ? visitHub?.visitSelectorItems || []
+    : [];
+
   const panelType = activeModule.interactivePanel || null;
   const hasBladderPanel = panelType === 'bladder_map';
   const hasProstatePanel = panelType === 'prostate_biopsy';
-  const macroGroupEntries = Object.values(activeModule.macroGroups || {});
+  const activeTemplateName =
+    activeModule.shortLabel || activeModule.label || activeModule.title || 'Modulo';
 
   const initialDefs = useMemo(() => getSafeDefaults(activeModule), [activeModule]);
 
@@ -140,12 +137,6 @@ export default function App() {
   const [patientDob, setPatientDob] = useState(initialParams.dob);
   const [anamnesis, setAnamnesis] = useState(initialParams.anamnesis);
   const [mode, setMode] = useState('regular');
-  const [activeMacroGroup, setActiveMacroGroup] = useState(
-    macroGroupEntries[0]?.id || ''
-  );
-  const [indicationKey, setIndicationKey] = useState(
-    macroGroupEntries[0]?.defaultIndicationKey || ''
-  );
 
   const [urethra, setUrethra] = useState(initialDefs.urethra);
   const [prostaticUrethra, setProstaticUrethra] = useState(initialDefs.prostaticUrethra);
@@ -180,8 +171,6 @@ export default function App() {
         if (d.patientDob) setPatientDob(d.patientDob);
         if (d.anamnesis !== undefined) setAnamnesis(d.anamnesis);
         if (d.mode) setMode(d.mode);
-        if (d.activeMacroGroup !== undefined) setActiveMacroGroup(d.activeMacroGroup);
-        if (d.indicationKey !== undefined) setIndicationKey(d.indicationKey);
         if (d.urethra !== undefined) setUrethra(d.urethra);
         if (d.prostaticUrethra !== undefined) setProstaticUrethra(d.prostaticUrethra);
         if (d.bladderNotes !== undefined) setBladderNotes(d.bladderNotes);
@@ -217,21 +206,10 @@ export default function App() {
   }, [initialParams]);
 
   useEffect(() => {
-    const defs = getSafeDefaults(activeModule);
-    const groups = Object.values(activeModule.macroGroups || {});
-    if (groups.length > 0) {
-      const first = groups[0];
-      setActiveMacroGroup((prev) => (activeModule.macroGroups?.[prev] ? prev : first.id));
-      setIndicationKey((prev) =>
-        activeModule.indications?.[prev] ? prev : first.defaultIndicationKey || ''
-      );
-    } else {
-      setActiveMacroGroup('');
-      setIndicationKey('');
-    }
-
+    setPendingVisitNotice('');
     if (initialParams.followupDate) return;
 
+    const defs = getSafeDefaults(activeModule);
     if (hasBladderPanel && mode === 'regular') {
       setUrethra(defs.urethra);
       setProstaticUrethra(defs.prostaticUrethra);
@@ -256,6 +234,17 @@ export default function App() {
     setRefined(null);
   }, [activeModuleId]);
 
+  const handleSelectVisitCategory = (item) => {
+    if (REF_U_MODULES[item.id]) {
+      setPendingVisitNotice('');
+      setActiveModuleId(item.id);
+    } else {
+      setPendingVisitNotice(
+        `Template dedicato "${item.label}" (${item.id}) non ancora creato/registrato in moduleRegistry.js.`
+      );
+    }
+  };
+
   const handleReturnToUpoint = () => {
     const fallbackUrl =
       import.meta.env.VITE_UPOINT_URL || 'https://upoint-alpha.vercel.app';
@@ -270,8 +259,6 @@ export default function App() {
         patientDob,
         anamnesis,
         mode,
-        activeMacroGroup,
-        indicationKey,
         urethra,
         prostaticUrethra,
         bladderNotes,
@@ -347,7 +334,7 @@ export default function App() {
     const defs = getSafeDefaults(activeModule);
     setBladderNotes(defs.bladderNotes);
     setConclusions(defs.conclusions);
-    if (defs.indications) setIndications(defs.indications);
+    setIndications(defs.indications);
     setRefined(null);
   };
 
@@ -386,33 +373,21 @@ export default function App() {
     setRefined(null);
   };
 
-  const buildPayload = () => {
-    const resolvedKey = activeMacroGroup
-      ? resolveIndicationKeyForMacro(
-          activeMacroGroup,
-          `${anamnesis}\n${bladderNotes}`,
-          activeModule
-        ) || indicationKey
-      : indicationKey;
-
-    return {
-      mode: hasBladderPanel ? mode : 'custom',
-      macroGroup: activeMacroGroup,
-      indicationKey: resolvedKey,
-      anamnesis,
-      urethra: hasBladderPanel ? urethra : '',
-      prostaticUrethra: hasBladderPanel ? prostaticUrethra : '',
-      bladderNotes,
-      lesions: hasBladderPanel ? lesions : [],
-      cisAreas: hasBladderPanel ? cisAreas : [],
-      orificesAltered: hasBladderPanel ? orificesAltered : false,
-      rightOrificeAltered: hasBladderPanel ? rightOrificeAltered : false,
-      leftOrificeAltered: hasBladderPanel ? leftOrificeAltered : false,
-      orificesNotes: hasBladderPanel ? orificesNotes : '',
-      conclusions,
-      indications,
-    };
-  };
+  const buildPayload = () => ({
+    mode: hasBladderPanel ? mode : 'custom',
+    anamnesis,
+    urethra: hasBladderPanel ? urethra : '',
+    prostaticUrethra: hasBladderPanel ? prostaticUrethra : '',
+    bladderNotes,
+    lesions: hasBladderPanel ? lesions : [],
+    cisAreas: hasBladderPanel ? cisAreas : [],
+    orificesAltered: hasBladderPanel ? orificesAltered : false,
+    rightOrificeAltered: hasBladderPanel ? rightOrificeAltered : false,
+    leftOrificeAltered: hasBladderPanel ? leftOrificeAltered : false,
+    orificesNotes: hasBladderPanel ? orificesNotes : '',
+    conclusions,
+    indications,
+  });
 
   const handleRefineReport = async () => {
     setProcessingReport(true);
@@ -516,9 +491,10 @@ export default function App() {
           />
 
           <div className="rf-segmented" role="tablist" aria-label="Seleziona modulo">
-            {Object.values(REF_U_MODULES).map((m) => {
+            {topLevelModules.map((m) => {
               const icon = m.icon || '📄';
-              const isActive = activeModuleId === m.id;
+              const isActive =
+                activeModuleId === m.id || activeModule.parentModuleId === m.id;
               return (
                 <button
                   key={m.id}
@@ -637,6 +613,56 @@ export default function App() {
       </section>
 
       <section className="rf-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {visitSelectorItems.length > 0 && (
+          <div style={{ width: '100%' }}>
+            <label className="rf-label rf-label-inline">
+              <span>Tipo di visita</span>
+              {activeModule.parentModuleId === 'urology_visit' && (
+                <span className="rf-active-area-pill">
+                  <VisitAreaIcon
+                    iconId={activeModule.iconId || 'ipb'}
+                    size={14}
+                    active
+                  />
+                  <span>{activeModule.shortLabel || activeModule.label}</span>
+                </span>
+              )}
+            </label>
+            <div
+              role="group"
+              aria-label="Seleziona tipo di visita"
+              className="rf-macro-bar"
+            >
+              {visitSelectorItems.map((item) => {
+                const isSelected = activeModuleId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={item.label}
+                    data-tooltip={item.label}
+                    title={item.label}
+                    className={`rf-btn rf-icon-only-btn ${isSelected ? 'active' : 'ghost'}`}
+                    onClick={() => handleSelectVisitCategory(item)}
+                  >
+                    <VisitAreaIcon
+                      iconId={item.iconId}
+                      size={20}
+                      active={isSelected}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            {pendingVisitNotice && (
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--accent-gold)' }}>
+                {pendingVisitNotice}
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
           <label className="rf-label">Anamnesi ed Appunti di visita</label>
           <textarea
@@ -647,44 +673,6 @@ export default function App() {
             onChange={(e) => setAnamnesis(e.target.value)}
           />
         </div>
-
-        {macroGroupEntries.length > 0 && (
-          <div style={{ width: '100%' }}>
-            <label className="rf-label">Area clinica</label>
-            <div
-              role="group"
-              aria-label="Macro gruppi clinici"
-              className="rf-macro-bar"
-            >
-              {macroGroupEntries.map((grp) => {
-                const isSelected = activeMacroGroup === grp.id;
-                return (
-                  <button
-                    key={grp.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    aria-label={grp.label}
-                    data-tooltip={grp.label}
-                    title={grp.label}
-                    className={`rf-btn rf-icon-only-btn ${isSelected ? 'active' : 'ghost'}`}
-                    onClick={() => {
-                      setActiveMacroGroup(grp.id);
-                      const nextKey = resolveIndicationKeyForMacro(
-                        grp.id,
-                        `${anamnesis}\n${bladderNotes}`,
-                        activeModule
-                      );
-                      setIndicationKey(nextKey);
-                      setRefined(null);
-                    }}
-                  >
-                    <span aria-hidden="true">{grp.icon}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {hasBladderPanel && (
           <div className="rf-grid-2">
@@ -724,10 +712,11 @@ export default function App() {
             <button
               type="button"
               className="rf-btn ghost"
-              style={{ padding: '3px 8px', fontSize: 11.5 }}
+              style={{ padding: '4px 10px', fontSize: 11.5 }}
+              title={`Ripristina il template di ${activeTemplateName}`}
               onClick={applyTemplateDraft}
             >
-              Applica Template
+              <span>Applica template: {activeTemplateName}</span>
             </button>
           </div>
           <textarea
