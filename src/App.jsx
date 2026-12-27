@@ -10,12 +10,36 @@ import {
   REF_U_MODULES,
   resolveModuleFromUpoint,
 } from './engine/moduleRegistry';
-import { resolveIndicationKeyForMacro } from './modules/urologyVisit';
 import {
   refineReportWithAI,
   buildClinicalFallbackReport,
 } from './engine/aiRefine';
 import { printRefuReportA4 } from './engine/printRefuA4';
+
+function resolveIndicationKeyForMacro(macroId, contextText = '', moduleObj = null) {
+  const groups = moduleObj?.macroGroups || {};
+  const group = groups[macroId];
+  if (!group) return '';
+
+  const text = String(contextText || '').toLowerCase();
+
+  if (macroId === 'oncologia') {
+    if (/testicol|didim|scrot|afp|bhcg|hcg|ldh/.test(text)) {
+      return 'neoformazione_testicolare';
+    }
+    if (/vescic|turb|cis\b|nmibc|mibc|citologi/.test(text)) {
+      return 'neoformazione_vescicale';
+    }
+    if (/ren[ei]|rene|bosniak|massa\s+renal|neoformazione\s+renal/.test(text)) {
+      return 'neoformazione_renale';
+    }
+    if (/psa|psad|pi-?rads|biopsia\s+prostatic|gleason|isup/.test(text)) {
+      return 'psa_followup';
+    }
+  }
+
+  return group.defaultIndicationKey || group.subKeys?.[0] || '';
+}
 
 function readUpointParams() {
   if (typeof window === 'undefined') {
