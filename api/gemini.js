@@ -1,5 +1,5 @@
 // api/gemini.js
-// Serverless Function Vercel per RefU (proxy verso Google Gemini API con fallback modello + diagnostica GET).
+// Serverless Function Vercel per RefU (proxy verso Google Gemini API — modelli attivi 2026/2027).
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -7,11 +7,32 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  const preferredModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const preferredModel = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
 
-  // Diagnostica rapida aprendo /api/gemini dal browser
+  // Diagnostica da browser:
+  // - /api/gemini          -> controlla chiave e modello configurato
+  // - /api/gemini?models=1 -> elenca i modelli realmente abilitati sulla tua chiave AI Studio
   if (req.method === 'GET') {
+    if (req.query?.models === '1' && apiKey) {
+      try {
+        const listRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+        );
+        const listData = await listRes.json();
+        const names = (listData.models || [])
+          .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+          .map((m) => m.name.replace(/^models\//, ''));
+        return res.status(listRes.status).json({
+          ok: listRes.ok,
+          preferredModel,
+          availableGenerateContentModels: names,
+        });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || 'Errore lista modelli' });
+      }
+    }
+
     return res.status(200).json({
       ok: true,
       source: 'refu/api/gemini.js',
@@ -48,9 +69,9 @@ export default async function handler(req, res) {
   const candidates = Array.from(
     new Set([
       preferredModel,
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-      'gemini-2.0-flash',
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-4-neon',
     ])
   );
 
@@ -81,7 +102,7 @@ export default async function handler(req, res) {
         details: data,
       };
 
-      // Se non è 404 (es. 401/403 chiave errata o 429 quota), fermati subito
+      // Se è 404/400 sul singolo modello prova il successivo; se è 401/403/429 fermati subito
       if (upstream.status !== 404) {
         return res.status(upstream.status).json(lastPayload);
       }
