@@ -1,49 +1,51 @@
 // api/gemini.js
-// Serverless Function Vercel per RefU con auto-discovery del modello attivo sulla chiave AI Studio.
+// Serverless Function Vercel per RefU:
+// legge automaticamente da Google i modelli realmente abilitati sulla chiave AI Studio
+// e fa fallback immediato se un modello restituisce 404.
 
-let cachedResolvedModel = null;
+let cachedModels = null;
 
-async function pickBestAvailableModel(apiKey) {
-  if (cachedResolvedModel) return cachedResolvedModel;
+async function fetchAvailableModels(apiKey) {
+  if (Array.isArray(cachedModels) && cachedModels.length > 0) {
+    return cachedModels;
+  }
 
   const listRes = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
   );
   if (!listRes.ok) {
-    const errBody = await listRes.text();
-    throw new Error(`Impossibile leggere lista modelli (HTTP ${listRes.status}): ${errBody.slice(0, 180)}`);
+    const errText = await listRes.text();
+    throw new Error(`Lista modelli fallita (HTTP ${listRes.status}): ${errText.slice(0, 180)}`);
   }
 
   const listData = await listRes.json();
-  const supported = (listData.models || [])
+  const valid = (listData.models || [])
     .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
     .map((m) => String(m.name || '').replace(/^models\//, ''))
-    .filter(Boolean);
+    .filter((name) => /^gemini-/i.test(name) && !/image|tts|audio|live|embedding|vision/i.test(name));
 
-  if (!supported.length) {
-    throw new Error('Nessun modello generateContent abilitato su questa chiave AI Studio.');
-  }
-
-  // Ordine di preferenza tra i modelli realmente restituiti da Google per la tua chiave
-  const preferredOrder = [
+  // Ordina mettendo prima i modelli "flash" più recenti
+  const priority = [
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
     'gemini-2.0-flash',
-    'gemini-3-flash-preview',
+    'gemini-2.0-flash-lite',
     'gemini-2.5-pro',
+    'gemini-1.5-flash',
   ];
 
-  for (const p of preferredOrder) {
-    if (supported.includes(p)) {
-      cachedResolvedModel = p;
-      return p;
-    }
+  const ordered = [
+    ...priority.filter((p) => valid.includes(p)),
+    ...valid.filter((v) => !priority.includes(v) && /flash/i.test(v)),
+    ...valid.filter((v) => !priority.includes(v) && !/flash/i.test(v)),
+  ];
+
+  if (!ordered.length) {
+    throw new Error('Nessun modello Gemini generateContent abilitato su questa chiave AI Studio.');
   }
 
-  // Fallback generico: primo modello "flash" disponibile, altrimenti il primo della lista
-  const anyFlash = supported.find((name) => /gemini.*flash/i.test(name) && !/image|tts|audio|live/i.test(name));
-  cachedResolvedModel = anyFlash || supported[0];
-  return cachedResolvedModel;
+  cachedModels = ordered;
+  return ordered;
 }
 
 export default async function handler(req, res) {
@@ -55,20 +57,27 @@ export default async function handler(req, res) {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   const envModel = (process.env.GEMINI_MODEL || '').trim();
 
+  // Diagnostica immediata da browser: https://refu-gamma.vercel.app/api/gemini
   if (req.method === 'GET') {
     if (!apiKey) {
       return res.status(200).json({ ok: false, hasApiKey: false, error: 'GEMINI_API_KEY mancante' });
     }
     try {
-      const resolved = envModel || (await pickBestAvailableModel(apiKey));
+      const models = await fetchAvailableModels(apiKey);
       return res.status(200).json({
         ok: true,
         source: 'refu/api/gemini.js',
         hasApiKey: true,
-        resolvedModel: resolved,
+        envModel: envModel || null,
+        selectedModel: models[0],
+        availableModels: models.slice(0, 10),
       });
     } catch (err) {
-      return res.status(500).json({ ok: false, hasApiKey: true, error: err?.message });
+      return res.status(500).json({
+        ok: false,
+        hasApiKey: true,
+        error: err?.message || 'Errore verifica modelli',
+      });
     }
   }
 
@@ -89,30 +98,43 @@ export default async function handler(req, res) {
   }
 
   try {
-    const model = envModel || (await pickBestAvailableModel(apiKey));
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const discovered = await fetchAvailableModels(apiKey);
+    const candidates = Array.from(
+      new Set([envModel, ...discovered].filter(Boolean))
+    ).slice(0, 5);
 
-    const upstream = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    let lastStatus = 500;
+    let lastError = { error: 'Nessun modello ha risposto.' };
 
-    const data = await upstream.json();
-    if (!upstream.ok) {
-      // Se il modello in cache/env dà 404, azzera la cache per il prossimo tentativo
-      if (upstream.status === 404) cachedResolvedModel = null;
-      return res.status(upstream.status).json({
-        source: 'google-gemini-api',
-        modelUsed: model,
-        details: data,
+    for (const model of candidates) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const upstream = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
       });
+
+      const data = await upstream.json();
+      if (upstream.ok) {
+        return res.status(200).json({ ...data, _modelUsed: model });
+      }
+
+      lastStatus = upstream.status;
+      lastError = { source: 'google-gemini-api', modelTried: model, details: data };
+
+      // Se l'errore non è 404 (es. 401/403 chiave errata o 429 quota), inutile provare altri modelli
+      if (upstream.status !== 404) {
+        return res.status(upstream.status).json(lastError);
+      }
     }
 
-    return res.status(200).json({ ...data, _modelUsed: model });
+    cachedModels = null;
+    return res.status(lastStatus).json(lastError);
   } catch (err) {
+    cachedModels = null;
     return res.status(500).json({
       source: 'refu/api/gemini.js',
       error: err?.message || 'Errore proxy /api/gemini',
