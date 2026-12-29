@@ -1,5 +1,6 @@
 // src/engine/aiAnamnesis.js
-// Estrazione anamnesi clinica pulita (pronta per copia-incolla nel referto) + alert separati a schermo.
+// Sintesi anamnestica puramente documentale (NON dispositivo medico).
+// Estrae solo fatti clinici dai documenti in prosa pulita e pronta per copia-incolla.
 
 const MAX_INPUT_CHARS = 14000;
 
@@ -38,42 +39,45 @@ function compressClinicalText(rawText) {
   return `${head}\n\n[...testo intermedio omesso...]\n\n${tail}`;
 }
 
-/**
- * Rimuove qualsiasi residuo di formattazione da scheda interna, parentesi quadre, pipe o etichette.
- */
 function sanitizeNarrativeAnamnesis(text) {
   return String(text || '')
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/^\s*[-•*]\s+/gm, '')
-    .replace(/\b(?:Profilo|Precedenti generali|Esami\/valori in atti|Parametri\/alert|Indicazione\s*\/\s*Anamnesi)\s*:\s*/gi, '')
+    .replace(
+      /\b(?:Profilo|Precedenti generali|Esami\/valori in atti|Parametri\/alert|Indicazione\s*\/\s*Anamnesi)\s*:\s*/gi,
+      ''
+    )
     .replace(/\s*\|\s*/g, '; ')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([.,;:])/g, '$1')
     .trim();
 }
 
+/**
+ * Estrazione locale puramente fattuale (zero consigli clinici).
+ */
 export function extractLocalAlerts(rawText) {
   const text = String(rawText || '');
-  const alerts = [];
+  const facts = [];
 
   if (/\b(warfarin|coumadin|sintrom|xarelto|rivaroxaban|eliquis|apixaban|pradaxa|dabigatran|lixiana|edoxaban|eparina|clexane|seleparina)\b/i.test(text)) {
-    alerts.push('Terapia anticoagulante in atto (verificare sospensione/bridging)');
+    facts.push('Documentata terapia anticoagulante nei file allegati');
   }
   if (/\b(cardioaspirin|aspirinetta|asa\b|plavix|clopidogrel|brilique|ticagrelor|prasugrel|duoplavin|antiaggregant)/i.test(text)) {
-    alerts.push('Terapia antiaggregante in atto');
+    facts.push('Documentata terapia antiaggregante nei file allegati');
   }
   if (/\ballergi[ae]\b(?!\s*(?::|\-)?\s*(?:nessuna|negat|non\s+segnalat|non\s+riferit|non\s+not[ea]|n\/a))/i.test(text)) {
-    alerts.push('Possibile allergia segnalata nei documenti — verificare');
+    facts.push('Segnalazione di allergia presente nei documenti');
   }
   if (/\b(catetere\s+vescicale|portatore\s+di\s+cv|\bcv\b\s+a\s+permanenza|epicistostomia|nefrostomia|stent\s+dj)\b/i.test(text)) {
-    alerts.push('Dispositivo urinario a permanenza (CV / stent / derivazione)');
+    facts.push('Documentato dispositivo urinario (CV / stent / derivazione)');
   }
   if (/\b(pT[a1-4]\w*|CIS|G[1-3]\b|high\s*grade|alto\s+grado|carcinoma\s+uroteliale|gleason|ISUP|PI-RADS\s*[3-5])\b/i.test(text)) {
-    alerts.push('Precedente oncologico / reperto istologico o RM rilevante');
+    facts.push('Presente referto istologico o di imaging oncologico nei file');
   }
 
-  return alerts;
+  return facts;
 }
 
 function buildLocalCleanSummary(rawText) {
@@ -89,7 +93,7 @@ function buildLocalCleanSummary(rawText) {
 
 export async function extractAnamnesisAndAlertsWithAI(rawText, activeModule = null) {
   const compressed = compressClinicalText(rawText);
-  const localAlerts = extractLocalAlerts(compressed);
+  const localFacts = extractLocalAlerts(compressed);
 
   if (!compressed) {
     return { anamnesis: '', alerts: [], usedFallback: false };
@@ -99,18 +103,16 @@ export async function extractAnamnesisAndAlertsWithAI(rawText, activeModule = nu
     activeModule?.label || activeModule?.title || 'Valutazione Urologica';
 
   const prompt =
-    `Sei un urologo ospedaliero italiano. Scrivi SOLO il paragrafo "Anamnesi ed Indicazione" pronto da copiare e incollare in un referto medico di "${moduleName}".\n\n` +
-    `STILE OBBLIGATORIO PER "anamnesis":\n` +
-    `- Prosa clinica italiana scorrevole, asciutta e professionale, in 1 solo paragrafo di 3-5 frasi (massimo 75-90 parole).\n` +
-    `- Ordine logico: età/comorbidità rilevanti + terapia in atto (in particolare antiaggreganti/anticoagulanti/urologica) e allergie -> storia urologica/chirurgica/istologica essenziale con date (es. "TURV il 02/07/2026 per neoformazione vescicale, istologia pT1 alto grado, muscolare indenne") -> motivo dell'esame/visita attuale.\n` +
-    `- DIVIETI ASSOLUTI nel campo "anamnesis":\n` +
-    `  * NESSUNA intestazione, NESSUN titolo, NESSUN elenco puntato, NESSUN simbolo "|" o parentesi quadre "[...]".\n` +
-    `  * NESSUN nome di ospedale, protocollo istologico, nome del refertante o data di validazione.\n` +
-    `  * NESSUN commento interno, alert, consiglio EAU o nota su dati mancanti (es. "Assenza di PSA...", "Necessità di programmare...").\n\n` +
-    `STILE PER "alerts" (solo per il medico a schermo, separato dal referto):\n` +
-    `- Array di 0-4 stringhe brevissime con eventuali alert clinici o promemoria (es. "NMIBC alto rischio pT1: valutare re-TURV/BCG", "Antiaggregante in atto").\n\n` +
+    `Sei un assistente di redazione medica. Sintetizza i documenti allegati in un unico paragrafo per la sezione "Anamnesi" di un referto di "${moduleName}".\n\n` +
+    `REGOLE OBBLIGATORIE (SOLO TRASCRIZIONE FATTUALE, ZERO CONSIGLI CLINICI):\n` +
+    `1. Scrivi 1 solo paragrafo di prosa clinica italiana asciutta e pronta per copia-incolla (3-5 frasi, max 85 parole).\n` +
+    `2. Riporta SOLO fatti documentati nei file: età/comorbidità, terapia farmacologica, allergie (se presenti), interventi/istologie/esami pregressi con date essenziali.\n` +
+    `3. DIVIETI ASSOLUTI:\n` +
+    `   - NON scrivere MAI raccomandazioni, iter successivi, consigli terapeutici, re-TURB, instillazioni, follow-up o stratificazioni di rischio (es. mai "alto rischio secondo EAU").\n` +
+    `   - NON elencare dati assenti (es. mai "PSA non specificato", "PI-RADS non presente").\n` +
+    `   - NON usare parentesi quadre "[...]", simboli "|", elenchi puntati, intestazioni interne, nomi di ospedali o codici di protocollo.\n\n` +
     `Rispondi SOLO in JSON valido (senza markdown):\n` +
-    `{"anamnesis":"...","alerts":["..."]}\n\n` +
+    `{"anamnesis":"..."}\n\n` +
     `DOCUMENTI:\n${compressed}`;
 
   try {
@@ -122,7 +124,7 @@ export async function extractAnamnesisAndAlertsWithAI(rawText, activeModule = nu
         generationConfig: {
           responseMimeType: 'application/json',
           temperature: 0.1,
-          maxOutputTokens: 650,
+          maxOutputTokens: 500,
         },
       }),
     });
@@ -138,28 +140,23 @@ export async function extractAnamnesisAndAlertsWithAI(rawText, activeModule = nu
     );
 
     const cleanAnamnesis = sanitizeNarrativeAnamnesis(parsed?.anamnesis || '');
-    const aiAlerts = Array.isArray(parsed?.alerts)
-      ? parsed.alerts.map((a) => String(a || '').trim()).filter(Boolean)
-      : [];
-    const mergedAlerts = Array.from(new Set([...aiAlerts, ...localAlerts])).slice(0, 5);
-
     if (cleanAnamnesis) {
       return {
         anamnesis: cleanAnamnesis,
-        alerts: mergedAlerts,
+        alerts: localFacts,
         usedFallback: false,
       };
     }
 
     return {
       anamnesis: buildLocalCleanSummary(compressed),
-      alerts: localAlerts,
+      alerts: localFacts,
       usedFallback: true,
     };
   } catch {
     return {
       anamnesis: buildLocalCleanSummary(compressed),
-      alerts: localAlerts,
+      alerts: localFacts,
       usedFallback: true,
     };
   }
