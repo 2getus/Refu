@@ -1,5 +1,5 @@
 // api/gemini.js
-// Serverless Function Vercel per RefU — future-proof, anti-500 e anti-timeout.
+// Serverless Function Vercel per RefU — auto-discovery future-proof con priorità ai modelli flash/flash-lite (quote più alte).
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 let cachedModels = null;
@@ -12,10 +12,10 @@ function extractVersionNumber(name) {
 
 function getTierScore(name) {
   const n = String(name || '').toLowerCase();
-  if (n.includes('flash') && !n.includes('lite')) return 3;
-  if (n.includes('flash-lite') || n.includes('lite')) return 2;
+  if (n.includes('flash-lite') || n.includes('lite')) return 4; // quota più alta e massima velocità
+  if (n.includes('flash')) return 3;
   if (n.includes('pro')) return 1;
-  return 0;
+  return 0; // modelli sperimentali/speciali spesso con quota 0 su Free Tier
 }
 
 function isStableModel(name) {
@@ -23,7 +23,7 @@ function isStableModel(name) {
 }
 
 function isLatestAlias(name) {
-  return /^gemini-flash-latest$/i.test(String(name || ''));
+  return /^gemini-flash-(lite-)?latest$/i.test(String(name || ''));
 }
 
 async function safeJson(res) {
@@ -63,7 +63,15 @@ async function fetchBestModelsDynamically(apiKey) {
         )
     );
 
+  // Priorità:
+  // 1. Tier flash-lite / flash PRIMA dei modelli senza tier flash (evita modelli a quota 0 sul Free Tier)
+  // 2. Alias ufficiali -latest
+  // 3. Modelli stabili prima di preview
+  // 4. Versione numerica più alta
   const ordered = [...textModels].sort((a, b) => {
+    const tierDiff = getTierScore(b) - getTierScore(a);
+    if (tierDiff !== 0) return tierDiff;
+
     const aliasDiff = Number(isLatestAlias(b)) - Number(isLatestAlias(a));
     if (aliasDiff !== 0) return aliasDiff;
 
@@ -72,9 +80,6 @@ async function fetchBestModelsDynamically(apiKey) {
 
     const verDiff = extractVersionNumber(b) - extractVersionNumber(a);
     if (verDiff !== 0) return verDiff;
-
-    const tierDiff = getTierScore(b) - getTierScore(a);
-    if (tierDiff !== 0) return tierDiff;
 
     const pinnedA = /-\d{3,}$/.test(a) ? 1 : 0;
     const pinnedB = /-\d{3,}$/.test(b) ? 1 : 0;
@@ -111,7 +116,7 @@ export default async function handler(req, res) {
         hasApiKey: true,
         mode: envModel ? `pinned (${envModel})` : 'auto-latest',
         selectedModel: envModel || models[0],
-        fallbackOrder: models.slice(0, 5),
+        fallbackOrder: models.slice(0, 6),
       });
     } catch (err) {
       return res.status(500).json({
@@ -142,7 +147,7 @@ export default async function handler(req, res) {
     const discovered = await fetchBestModelsDynamically(apiKey);
     const candidates = Array.from(
       new Set([envModel, ...discovered].filter(Boolean))
-    ).slice(0, 3);
+    ).slice(0, 4);
 
     let lastStatus = 500;
     let lastError = { error: 'Nessun modello ha risposto.' };
@@ -166,7 +171,12 @@ export default async function handler(req, res) {
         }
 
         lastStatus = upstream.status;
-        lastError = { source: 'google-gemini-api', modelTried: model, details: data };
+        lastError = {
+          source: 'google-gemini-api',
+          modelTried: model,
+          message: data?.error?.message || `HTTP ${upstream.status}`,
+          details: data,
+        };
 
         if (![404, 429, 500, 503].includes(upstream.status)) {
           return res.status(upstream.status).json(lastError);
