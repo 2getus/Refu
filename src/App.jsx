@@ -592,6 +592,8 @@ export default function App() {
 
       <ClinicalTextImporter
         activeModule={activeModule}
+        patientName={patientName}
+        patientDob={patientDob}
         onApplyText={handleApplyImportedText}
       />
 
@@ -1039,12 +1041,35 @@ export default function App() {
               justifyContent: 'space-between',
               alignItems: 'center',
               gap: 8,
+              flexWrap: 'wrap',
               marginBottom: 8,
             }}
           >
-            <div className="rf-label" style={{ margin: 0 }}>
-              Anteprima referto {refined.usedFallback ? '(fallback locale)' : '(AI EAU 2026)'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div className="rf-label" style={{ margin: 0 }}>
+                Anteprima referto
+              </div>
+              <span
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: refined.usedFallback
+                    ? 'rgba(239, 68, 68, 0.16)'
+                    : 'rgba(34, 197, 94, 0.16)',
+                  color: refined.usedFallback ? '#f87171' : '#4ade80',
+                  border: `1px solid ${
+                    refined.usedFallback
+                      ? 'rgba(239, 68, 68, 0.45)'
+                      : 'rgba(34, 197, 94, 0.45)'
+                  }`,
+                }}
+              >
+                {refined.usedFallback ? '⚠️ Fallback locale' : '✅ Gemini AI attivo'}
+              </span>
             </div>
+
             <button
               type="button"
               className="rf-btn ghost"
@@ -1054,6 +1079,23 @@ export default function App() {
               Applica ai campi
             </button>
           </div>
+
+          {refined.usedFallback && refined.fallbackReason && (
+            <div
+              style={{
+                marginBottom: 10,
+                padding: '7px 10px',
+                borderRadius: 8,
+                background: 'rgba(239, 68, 68, 0.12)',
+                border: '1px solid rgba(239, 68, 68, 0.4)',
+                fontSize: 12,
+                color: '#fca5a5',
+                wordBreak: 'break-word',
+              }}
+            >
+              <strong>Motivo errore AI:</strong> {refined.fallbackReason}
+            </div>
+          )}
 
           {Array.isArray(refined.missingData) && refined.missingData.length > 0 && (
             <div
