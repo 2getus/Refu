@@ -1,183 +1,193 @@
-// src/engine/aiAnamnesis.js
-// Estrazione anamnesi e alert clinici in 1 sola chiamata AI veloce (zero tag interni, zero troncature).
+// api/gemini.js
+// Serverless Function Vercel per RefU — future-proof, anti-500 e anti-timeout.
 
-const MAX_INPUT_CHARS = 14000;
+const CACHE_TTL_MS = 60 * 60 * 1000;
+let cachedModels = null;
+let cacheTimestamp = 0;
 
-/**
- * Ripulisce e comprime il testo estratto da più PDF/DOCX prima di inviarlo a Gemini:
- * elimina spazi ripetuti, righe vuote multiple e righe boilerplate ripetitive (privacy, intestazioni).
- */
-function compressClinicalText(rawText) {
-  const lines = String(rawText || '')
-    .replace(/\r\n/g, '\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  const seenShort = new Set();
-  const filtered = [];
-
-  for (const line of lines) {
-    // Salta footer/header amministrativi ovvi
-    if (
-      /^(pagina\s+\d+|pag\.\s*\d+|documento\s+firmato\s+digitalmente|informativa\s+privacy|ai\s+sensi\s+del\s+d\.?lgs|codice\s+fiscale\s*:\s*$)/i.test(
-        line
-      )
-    ) {
-      continue;
-    }
-    // Evita intestazioni ripetute identiche su ogni pagina del PDF
-    const key = line.toLowerCase();
-    if (line.length <= 90) {
-      if (seenShort.has(key)) continue;
-      seenShort.add(key);
-    }
-    filtered.push(line);
-  }
-
-  const joined = filtered.join('\n');
-  if (joined.length <= MAX_INPUT_CHARS) return joined;
-
-  // Se supera il limite, conserva inizio e fine (dove spesso stanno conclusioni e terapie)
-  const head = joined.slice(0, Math.floor(MAX_INPUT_CHARS * 0.72));
-  const tail = joined.slice(-Math.floor(MAX_INPUT_CHARS * 0.25));
-  return `${head}\n\n[...testo intermedio omesso per sintesi...]\n\n${tail}`;
+function extractVersionNumber(name) {
+  const m = String(name || '').match(/gemini-(\d+(?:\.\d+)?)/i);
+  return m ? parseFloat(m[1]) : 0;
 }
 
-/**
- * Estrazione locale istantanea di alert critici (usata come fallback o supporto rapido, zero chiamate AI).
- */
-export function extractLocalAlerts(rawText) {
-  const text = String(rawText || '');
-  const alerts = [];
-
-  if (/\b(warfarin|coumadin|sintrom|xarelto|rivaroxaban|eliquis|apixaban|pradaxa|dabigatran|lixiana|edoxaban|eparina|clexane|seleparina)\b/i.test(text)) {
-    alerts.push('Terapia anticoagulante in atto (verificare sospensione/bridging)');
-  }
-  if (/\b(cardioaspirin|aspirinetta|asa\b|plavix|clopidogrel|brilique|ticagrelor|prasugrel|duoplavin|antiaggregant)/i.test(text)) {
-    alerts.push('Terapia antiaggregante in atto');
-  }
-  if (/\ballergi[ae]\b(?!\s*(?::|\-)?\s*(?:nessuna|negat|non\s+segnalat|non\s+riferit|n\/a))/i.test(text)) {
-    alerts.push('Possibile allergia segnalata nei documenti — verificare');
-  }
-  if (/\b(catetere\s+vescicale|portatore\s+di\s+cv|\bcv\b\s+a\s+permanenza|epicistostomia|nefrostomia|stent\s+dj)\b/i.test(text)) {
-    alerts.push('Dispositivo urinario a permanenza (CV / stent / derivazione)');
-  }
-  if (/\b(pT[a1-4]\w*|CIS|G[1-3]\b|high\s*grade|low\s*grade|carcinoma\s+uroteliale|gleason|ISUP|PI-RADS\s*[3-5])\b/i.test(text)) {
-    alerts.push('Precedente oncologico / reperto istologico o RM rilevante');
-  }
-
-  return alerts;
+function getTierScore(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('flash') && !n.includes('lite')) return 3;
+  if (n.includes('flash-lite') || n.includes('lite')) return 2;
+  if (n.includes('pro')) return 1;
+  return 0;
 }
 
-/**
- * Fallback locale pulito se /api/gemini non risponde:
- * nessuna etichetta [Internista — ...], nessuna parola tagliata a metà.
- */
-function buildLocalCleanSummary(rawText) {
-  const compressed = compressClinicalText(rawText);
-  const sentences = compressed
-    .replace(/\n+/g, '. ')
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 8);
-
-  const kept = sentences.slice(0, 6).join(' ');
-  return kept || compressed.slice(0, 600);
+function isStableModel(name) {
+  return !/(preview|exp|experimental|alpha|beta|tuning)/i.test(String(name || ''));
 }
 
-/**
- * Funzione principale: in UNA SOLA chiamata AI estrae anamnesi clinica pulita + lista alert.
- */
-export async function extractAnamnesisAndAlertsWithAI(rawText, activeModule = null) {
-  const compressed = compressClinicalText(rawText);
-  const localAlerts = extractLocalAlerts(compressed);
+function isLatestAlias(name) {
+  return /^gemini-flash-latest$/i.test(String(name || ''));
+}
 
-  if (!compressed) {
-    return { anamnesis: '', alerts: [], usedFallback: false };
-  }
-
-  const moduleName =
-    activeModule?.label || activeModule?.title || 'Valutazione Urologica';
-
-  const prompt =
-    `Sei un urologo senior. Sintetizza i documenti clinici allegati per il campo "Anamnesi ed Indicazione" di un referto di "${moduleName}".\n\n` +
-    `REGOLE RIGOROSE:\n` +
-    `1. Scrivi un testo clinico asciutto, telegrafico e pulito (massimo 4-6 righe), pronto per il referto medico.\n` +
-    `2. Includi solo dati clinicamente utili: comorbidità rilevanti, terapia anticoagulante/antiaggregante/urologica, allergie se presenti, storia urologica/oncologica (es. istologia e data come "pTaG2 10/2024", PSA, RM/eco pertinenti, portatore di CV) e motivo dell'esame attuale.\n` +
-    `3. VIETA ASSOLUTAMENTE intestazioni tecniche, tag tra parentesi quadre (es. "[Internista — ...]"), nomi di file, date di validazione/firma, frasi amministrative o parole troncate.\n` +
-    `4. Se ci sono più documenti, fondi le informazioni senza duplicarle e in ordine cronologico.\n` +
-    `5. In "alerts" inserisci solo 0-4 avvisi critici brevissimi (es. "Antiaggregante: Cardioaspirin", "pTaG2 10/2024", "Allergia a penicilline").\n\n` +
-    `Rispondi SOLO in JSON valido (senza markdown):\n` +
-    `{"anamnesis":"...","alerts":["..."]}\n\n` +
-    `DOCUMENTI:\n${compressed}`;
-
+async function safeJson(res) {
+  const text = await res.text();
+  if (!text) return {};
   try {
-    const res = await fetch('/api/gemini', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-          maxOutputTokens: 700,
-        },
-      }),
-    });
+    return JSON.parse(text);
+  } catch {
+    return { rawText: text.slice(0, 300) };
+  }
+}
 
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+async function fetchBestModelsDynamically(apiKey) {
+  const now = Date.now();
+  if (Array.isArray(cachedModels) && cachedModels.length > 0 && now - cacheTimestamp < CACHE_TTL_MS) {
+    return cachedModels;
+  }
 
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!text) throw new Error('Risposta vuota');
+  const listRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+    { signal: AbortSignal.timeout(5000) }
+  );
+  const listData = await safeJson(listRes);
 
-    const parsed = JSON.parse(
-      text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim()
+  if (!listRes.ok) {
+    throw new Error(`Lista modelli fallita (HTTP ${listRes.status}): ${JSON.stringify(listData).slice(0, 180)}`);
+  }
+
+  const textModels = (listData.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => String(m.name || '').replace(/^models\//, ''))
+    .filter(
+      (name) =>
+        /^gemini-/i.test(name) &&
+        !/(image|imagen|veo|tts|audio|live|embedding|vision|robotics|computer-use|deep-research|aqa)/i.test(
+          name
+        )
     );
 
-    const cleanAnamnesis = String(parsed?.anamnesis || '')
-      .replace(/\[[^\]]*\]/g, '')
-      .replace(/\*\*(.*?)\*\*/g, '$1')
-      .trim();
+  const ordered = [...textModels].sort((a, b) => {
+    const aliasDiff = Number(isLatestAlias(b)) - Number(isLatestAlias(a));
+    if (aliasDiff !== 0) return aliasDiff;
 
-    const aiAlerts = Array.isArray(parsed?.alerts)
-      ? parsed.alerts.map((a) => String(a || '').trim()).filter(Boolean)
-      : [];
+    const stableDiff = Number(isStableModel(b)) - Number(isStableModel(a));
+    if (stableDiff !== 0) return stableDiff;
 
-    const mergedAlerts = Array.from(new Set([...aiAlerts, ...localAlerts])).slice(0, 6);
+    const verDiff = extractVersionNumber(b) - extractVersionNumber(a);
+    if (verDiff !== 0) return verDiff;
 
-    if (cleanAnamnesis) {
-      return {
-        anamnesis: cleanAnamnesis,
-        alerts: mergedAlerts,
-        usedFallback: false,
-      };
+    const tierDiff = getTierScore(b) - getTierScore(a);
+    if (tierDiff !== 0) return tierDiff;
+
+    const pinnedA = /-\d{3,}$/.test(a) ? 1 : 0;
+    const pinnedB = /-\d{3,}$/.test(b) ? 1 : 0;
+    return pinnedA - pinnedB;
+  });
+
+  if (!ordered.length) {
+    throw new Error('Nessun modello Gemini testuale abilitato su questa chiave AI Studio.');
+  }
+
+  cachedModels = ordered;
+  cacheTimestamp = now;
+  return ordered;
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Allow', 'GET, POST, OPTIONS');
+    return res.status(200).end();
+  }
+
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const envModel = (process.env.GEMINI_MODEL || '').trim();
+
+  if (req.method === 'GET') {
+    if (!apiKey) {
+      return res.status(200).json({ ok: false, hasApiKey: false, error: 'GEMINI_API_KEY mancante' });
+    }
+    try {
+      const models = await fetchBestModelsDynamically(apiKey);
+      return res.status(200).json({
+        ok: true,
+        source: 'refu/api/gemini.js',
+        hasApiKey: true,
+        mode: envModel ? `pinned (${envModel})` : 'auto-latest',
+        selectedModel: envModel || models[0],
+        fallbackOrder: models.slice(0, 5),
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        hasApiKey: true,
+        error: err?.message || 'Errore verifica modelli',
+      });
+    }
+  }
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST, OPTIONS');
+    return res.status(405).json({ error: 'Method Not Allowed. Use POST.' });
+  }
+
+  if (!apiKey) {
+    return res.status(500).json({ error: 'GEMINI_API_KEY non configurata su Vercel.' });
+  }
+
+  let body;
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+  } catch {
+    return res.status(400).json({ error: 'Body JSON non valido.' });
+  }
+
+  try {
+    const discovered = await fetchBestModelsDynamically(apiKey);
+    const candidates = Array.from(
+      new Set([envModel, ...discovered].filter(Boolean))
+    ).slice(0, 3);
+
+    let lastStatus = 500;
+    let lastError = { error: 'Nessun modello ha risposto.' };
+
+    for (const model of candidates) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      try {
+        const upstream = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(7000),
+        });
+
+        const data = await safeJson(upstream);
+        if (upstream.ok) {
+          return res.status(200).json({ ...data, _modelUsed: model });
+        }
+
+        lastStatus = upstream.status;
+        lastError = { source: 'google-gemini-api', modelTried: model, details: data };
+
+        if (![404, 429, 500, 503].includes(upstream.status)) {
+          return res.status(upstream.status).json(lastError);
+        }
+      } catch (innerErr) {
+        lastStatus = 504;
+        lastError = {
+          source: 'refu/api/gemini.js',
+          modelTried: model,
+          error: innerErr?.message || 'Timeout verso Google Gemini API',
+        };
+      }
     }
 
-    return {
-      anamnesis: buildLocalCleanSummary(compressed),
-      alerts: localAlerts,
-      usedFallback: true,
-    };
-  } catch {
-    return {
-      anamnesis: buildLocalCleanSummary(compressed),
-      alerts: localAlerts,
-      usedFallback: true,
-    };
+    cachedModels = null;
+    return res.status(lastStatus).json(lastError);
+  } catch (err) {
+    cachedModels = null;
+    return res.status(500).json({
+      source: 'refu/api/gemini.js',
+      error: err?.message || 'Errore proxy /api/gemini',
+    });
   }
-}
-
-// Compatibilità con eventuali altri moduli che importano le funzioni separate
-export async function summarizeAnamnesisWithAI(rawText, activeModule = null) {
-  const { anamnesis } = await extractAnamnesisAndAlertsWithAI(rawText, activeModule);
-  return anamnesis;
-}
-
-export async function extractClinicalParameters(rawText) {
-  return { alerts: extractLocalAlerts(rawText) };
 }
